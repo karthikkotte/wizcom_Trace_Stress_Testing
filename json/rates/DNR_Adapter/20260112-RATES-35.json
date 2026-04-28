@@ -1,0 +1,170 @@
+{
+  "testcase_id": "20260112-RATES-35",
+  "description": "NEW(v1)->ACK ; CORR(v2)->ACK ; CANCEL(v3)->ACK ; DUP CANCEL(v3)->ACK ; CANCEL(v4)->Client DNR",
+
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+
+  "steps": [
+
+    {
+      "step_id": 1,
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        { "type": "sql", "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='20260112-RATES-35'" },
+        { "type": "commit" },
+        { "type": "sql", "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='20260112-RATES-35'" },
+        { "type": "commit" }
+      ]
+    },
+
+    {
+      "step_id": 2,
+      "title": "NEW v1 – INSERT",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,dt_entr_tran,athena_trd_id,id_tran_stars,id_ver_fo,stars_trade_id,id_scty_jpm,id_acc_cpty,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_trd,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,dt_entr_trd,dt_sett_ctrt,reportable,id_cpcty_trd,product_indicator,dt_eff_factor,id_spec_trade,memo,late_ind,trace_status,id_process,tm_execution,counterparty_name,is_ecn,trade_activity_code,trade_activity_date,trade_comments,market_type,yield_to_worst,spl_proc_flag,branch_seq_code,ind_no_remuneration,trader_desk,trade_source,security_symbol,dt_creation,dt_chng_oper,trade_execution_datetime,trace_status_dnr) VALUES (8,1,'C',CAST('2026-01-19' AS datetime2),'',1,1,'20260112-RATES-35','826802KL6',946671,'BCAP','JPMS','R','NEW','WIZU',100,'00',100000,17250,'S','N',0.956,99,'web_ope',CAST('2026-01-19' AS datetime2),CAST('2026-01-20 14:00:00.000' AS datetime2),'Y','P','UST_BOND',CAST('2026-01-20 14:00:00.000' AS datetime2),NULL,NULL,NULL,'DNR',281,CAST('00:48:05' AS time),'cpname','Y',4500,CAST('2026-01-20 14:00:00.000' AS datetime2),'NEW INSERT','P1',0,'B',NULL,'T','tradedesk','tradesource','SYMBOL',CAST('2026-01-19' AS datetime2),CAST(CONVERT(date,GETDATE()) AS datetime2(7)),CAST('2026-01-20 14:00:00.000' AS datetime2),NULL)"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 3 }
+      ]
+    },
+
+    {
+      "step_id": 3,
+      "title": "NEW v1 – ACK",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=NULL, reportable='Y', product_indicator='UST_BOND', subprod_type='NOTE', dt_chng_oper=CAST(CONVERT(date,GETDATE()) AS datetime2(7)) WHERE stars_trade_id='20260112-RATES-35' AND id_ver_fo=1"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 25 },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS SET ProcessCode='RT' WHERE StarsReferenceID='20260112-RATES-35' AND TranID=1"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 25 }
+      ]
+    },
+
+    {
+      "step_id": 4,
+      "title": "CORR v2 – INSERT",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,dt_entr_tran,athena_trd_id,id_tran_stars,id_ver_fo,stars_trade_id,id_scty_jpm,id_acc_cpty,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_trd,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,dt_entr_trd,dt_sett_ctrt,reportable,id_cpcty_trd,product_indicator,dt_eff_factor,id_spec_trade,memo,late_ind,trace_status,id_process,tm_execution,counterparty_name,is_ecn,trade_activity_code,trade_activity_date,trade_comments,market_type,yield_to_worst,spl_proc_flag,branch_seq_code,ind_no_remuneration,trader_desk,trade_source,security_symbol,dt_creation,dt_chng_oper,trade_execution_datetime,trace_status_dnr) VALUES (8,1,'C',CAST('2026-01-19' AS datetime2),'',1,2,'20260112-RATES-35','826802KL6',946671,'BCAP','JPMS','R','CORR','WIZU',120,'00',100000,17250,'S','N',0.956,99,'web_ope',CAST('2026-01-19' AS datetime2),CAST('2026-01-20 14:10:00.000' AS datetime2),'Y','P','UST_BOND',CAST('2026-01-20 14:10:00.000' AS datetime2),NULL,NULL,NULL,'DNR',281,CAST('00:48:05' AS time),'cpname','Y',4600,CAST('2026-01-20 14:10:00.000' AS datetime2),'CORR INSERT','P1',0,'B',NULL,'T','tradedesk','tradesource','SYMBOL',CAST('2026-01-19' AS datetime2),CAST(CONVERT(date,GETDATE()) AS datetime2(7)),CAST('2026-01-20 14:10:00.000' AS datetime2),NULL)"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+    {
+      "step_id": 5,
+      "title": "CORR v2 – ACK",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=NULL, reportable='Y', product_indicator='UST_BOND', subprod_type='NOTE', dt_chng_oper=CAST(CONVERT(date,GETDATE()) AS datetime2(7)) WHERE stars_trade_id='20260112-RATES-35' AND id_ver_fo=2"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 25 },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS SET ProcessCode='RT' WHERE StarsReferenceID='20260112-RATES-35' AND TranID=2"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 25 }
+      ]
+    },
+
+    {
+      "step_id": 6,
+      "title": "CANCEL v3 – INSERT",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,dt_entr_tran,athena_trd_id,id_tran_stars,id_ver_fo,stars_trade_id,id_scty_jpm,id_acc_cpty,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_trd,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,dt_entr_trd,dt_sett_ctrt,reportable,id_cpcty_trd,product_indicator,dt_eff_factor,id_spec_trade,memo,late_ind,trace_status,id_process,tm_execution,counterparty_name,is_ecn,trade_activity_code,trade_activity_date,trade_comments,market_type,yield_to_worst,spl_proc_flag,branch_seq_code,ind_no_remuneration,trader_desk,trade_source,security_symbol,dt_creation,dt_chng_oper,trade_execution_datetime,trace_status_dnr) VALUES (8,1,'C',CAST('2026-01-19' AS datetime2),'',1,3,'20260112-RATES-35','826802KL6',946671,'BCAP','JPMS','R','CANC','WIZU',120,'00',100000,17250,'S','N',0.956,99,'web_ope',CAST('2026-01-19' AS datetime2),CAST('2026-01-20 14:10:00.000' AS datetime2),'Y','P','UST_BOND',CAST('2026-01-20 14:10:00.000' AS datetime2),NULL,NULL,NULL,'DNR',281,CAST('00:48:05' AS time),'cpname','Y',4600,CAST('2026-01-20 14:10:00.000' AS datetime2),'CANCEL INSERT','P1',0,'B',NULL,'T','tradedesk','tradesource','SYMBOL',CAST('2026-01-19' AS datetime2),CAST(CONVERT(date,GETDATE()) AS datetime2(7)),CAST('2026-01-20 14:10:00.000' AS datetime2),NULL)"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+    {
+      "step_id": 7,
+      "title": "CANCEL v3 – ACK",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=NULL, reportable='Y', product_indicator='UST_BOND', subprod_type='NOTE', dt_chng_oper=CAST(CONVERT(date,GETDATE()) AS datetime2(7)) WHERE stars_trade_id='20260112-RATES-35' AND id_ver_fo=3"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 25 },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS SET ProcessCode='RT' WHERE StarsReferenceID='20260112-RATES-35' AND TranID=3"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 25 }
+      ]
+    },
+
+    {
+      "step_id": 8,
+      "title": "Duplicate CANCEL v3 – INSERT",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,dt_entr_tran,athena_trd_id,id_tran_stars,id_ver_fo,stars_trade_id,id_scty_jpm,id_acc_cpty,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_trd,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,dt_entr_trd,dt_sett_ctrt,reportable,id_cpcty_trd,product_indicator,dt_eff_factor,id_spec_trade,memo,late_ind,trace_status,id_process,tm_execution,counterparty_name,is_ecn,trade_activity_code,trade_activity_date,trade_comments,market_type,yield_to_worst,spl_proc_flag,branch_seq_code,ind_no_remuneration,trader_desk,trade_source,security_symbol,dt_creation,dt_chng_oper,trade_execution_datetime,trace_status_dnr) VALUES (8,1,'C',CAST('2026-01-19' AS datetime2),'',1,3,'20260112-RATES-35','826802KL6',946671,'BCAP','JPMS','R','CANC','WIZU',125,'00',100000,17250,'S','N',0.956,99,'web_ope',CAST('2026-01-19' AS datetime2),CAST('2026-01-20 14:10:00.000' AS datetime2),'Y','P','UST_BOND',CAST('2026-01-20 14:10:00.000' AS datetime2),NULL,NULL,NULL,'DNR',281,CAST('00:48:05' AS time),'cpname','Y',4600,CAST('2026-01-20 14:10:00.000' AS datetime2),'DUP CANCEL INSERT','P1',0,'B',NULL,'T','tradedesk','tradesource','SYMBOL',CAST('2026-01-19' AS datetime2),CAST(CONVERT(date,GETDATE()) AS datetime2(7)),CAST('2026-01-20 14:10:00.000' AS datetime2),NULL)"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+    {
+      "step_id": 9,
+      "title": "Duplicate CANCEL v3 – ACK",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=NULL, reportable='Y', product_indicator='UST_BOND', subprod_type='NOTE', dt_chng_oper=CAST(CONVERT(date,GETDATE()) AS datetime2(7)) WHERE stars_trade_id='20260112-RATES-35' AND id_ver_fo=3 AND pr_imnt_trd_trcy=125"
+        },
+        { "type": "commit" }
+      ]
+    },
+
+    {
+      "step_id": 10,
+      "title": "CANCEL v4 – INSERT (Client DNR)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,dt_entr_tran,athena_trd_id,id_tran_stars,id_ver_fo,stars_trade_id,id_scty_jpm,id_acc_cpty,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_trd,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,dt_entr_trd,dt_sett_ctrt,reportable,id_cpcty_trd,product_indicator,dt_eff_factor,id_spec_trade,memo,late_ind,trace_status,id_process,tm_execution,counterparty_name,is_ecn,trade_activity_code,trade_activity_date,trade_comments,market_type,yield_to_worst,spl_proc_flag,branch_seq_code,ind_no_remuneration,trader_desk,trade_source,security_symbol,dt_creation,dt_chng_oper,trade_execution_datetime,trace_status_dnr) VALUES (8,1,'C',CAST('2026-01-19' AS datetime2),'',1,4,'20260112-RATES-35','826802KL6',946671,'BCAP','JPMS','R','CANC','WIZU',150,'00',0,0,'S','N',0.0,99,'web_ope',CAST('2026-01-19' AS datetime2),CAST('2026-01-20 14:40:00.000' AS datetime2),'Y','P','UST_BOND',CAST('2026-01-20 14:40:00.000' AS datetime2),NULL,NULL,NULL,'DNR',281,CAST('00:00:00' AS time),'cpname','Y',4800,CAST('2026-01-20 14:40:00.000' AS datetime2),'CANCEL Client DNR','P1',0,'B',NULL,'T','tradedesk','tradesource','SYMBOL',CAST('2026-01-19' AS datetime2),CAST(CONVERT(date,GETDATE()) AS datetime2(7)),CAST('2026-01-20 14:40:00.000' AS datetime2),NULL)"
+        },
+        { "type": "commit" }
+      ]
+    },
+	
+	{
+      "step_id": "11",
+      "title": "Trigger Cancel DNR NULL",
+      "actions": [
+        { "type": "sql", "statement": "update trace_trades_athena set trace_status='DNR',product_indicator='UST_BOND',subprod_type='NOTE' , adapter_comments='Non Reportable - AMO' where stars_trade_id='20260112-RATES-35'  and id_ver_fo=4" },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    }
+
+  ]
+}

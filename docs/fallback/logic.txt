@@ -1,0 +1,46 @@
+We have total of 18 Sessions , 9 Primary and 9 Secondary
+
+[SESSION]
+SenderSubID=44B2
+TargetSubID=CA
+SocketConnectPort=39103
+SenderCompID=JPMD
+SocketConnectHost=192.168.1.14
+SessionQualifier=Primary
+
+we have JPMS-SP, JPMS-CA,JPMS-TS
+JPMD-SP, JPMD-CA,JPMD-TS
+JPMB-SP, JPMB-CA,JPMB-TS
+for Primary and Secondary , total 18 
+SocketConnectHost can be different for Secondary also port Number
+
+
+
+When Gateway is Started
+=========================
+Fix engine will pick all 18 Sessions and try to connect to Finra.
+Usually Connections are done random with SessionQualifier, might start with secondary also.
+
+We make sure then if secondary tries to connect before Primary, Gateway says Primary Connection is NOT yet done, so NOT Attempting Secondary Connection.
+
+Here are few scenarios
+==========================
+1. Primary Connection Successful LOGON
+-- Secondary keeps on trying to Connect to Finra ,but we dont connect
+
+2. Primary sent Logon, but LOGON is Rejected with Logout
+-- Connect to Secondary--> Send Logon
+-- If logout is received + again connect to primary -- so on.........
+
+
+3. Primary -- Logon Sent  -- Logon Ack NOt received
+-- after Max retries
+-- Force Logout from Primary
+-- Connect Secondary
+
+3. Primary -- Logon Sent  -- Logon Ack NOt received
+-- Before Max retries
+-- Secondary tries to Connect -- But we need to Block
+
+
+

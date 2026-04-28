@@ -1,0 +1,398 @@
+{
+  "testcase_id": "Boun_MBS_FUSION_22",
+  "description": "OrderCapacity-P ; CPID=C ; product_indicator=MBS-POOL ; subprod_type=MBS ; market_type=P1 ; NoRemunerationIndicator=N",
+
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+
+  "steps": [
+
+    {
+      "step_id": "1",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        { "print": "\n\nStep 1: Cleaning existing data..." },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='Boun_MBS_FUSION_22'"
+        },
+        { "type": "commit" },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='Boun_MBS_FUSION_22'"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "2",
+      "title": "Insert NEW Trade",
+      "actions": [
+        { "print": "\n\nStep 2: Inserting NEW trade..." },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'Boun_MBS_FUSION_22','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 2 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "3",
+      "title": "Trigger NEW Processing",
+      "actions": [
+        { "print": "\n\nStep 3: Triggering processing..." },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null, id_sts_trd='NEW',id_typ_trd_stars='B', id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='',buyer_commission=-999.99, seller_commission=-999.99 WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=1"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 12 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "4",
+      "title": "Validate NEW → TEACK",
+      "actions": [
+        { "print": "\n\nStep 4: Validating TEACK..." },
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades_athena WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "TEACK"
+        },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "5",
+      "title": "Validate TRACE_DETAILS",
+      "actions": [
+        { "print": "\n\nStep 5: Validating TRACE_DETAILS..." },
+        {
+          "type": "select",
+          "statement": "SELECT BSIndicator, SellerCommission, BuyerCommission, TradeStatus FROM TRACE_DETAILS WHERE StarsReferenceID='Boun_MBS_FUSION_22'"
+        },
+        { "type": "assert", "column": "TradeStatus", "expected": "T" },
+        { "type": "assert", "column": "BuyerCommission", "expected": "0.000000" },
+        { "type": "assert", "column": "SellerCommission", "expected": "0.000000" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "6",
+      "title": "Insert CORR Trade",
+      "actions": [
+        { "print": "\n\nStep 6: Inserting CORR trade..." },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'Boun_MBS_FUSION_22','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 1 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "7",
+      "title": "Trigger CORR Processing",
+      "actions": [
+        { "print": "\n\nStep 7: Triggering CORR processing..." },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET id_ver_fo=2, trace_status=null, id_sts_trd='CORR', id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', id_typ_trd_stars='S', buyer_commission=-9999.99, seller_commission=-9999.99 ,pr_imnt_trd_trcy=110 WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=1 AND trace_status='DNR'"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 12 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "8",
+      "title": "Validate CORR → CORRACK",
+      "actions": [
+        { "print": "\n\nStep 8: Validating CORRACK..." },
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades_athena WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=2"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "WASACK"
+        },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "9",
+      "title": "Validate TRACE_DETAILS After CORR",
+      "actions": [
+        { "print": "\n\nStep 9: Validating TRACE_DETAILS again..." },
+        {
+          "type": "select",
+          "statement": "SELECT BSIndicator, SellerCommission, BuyerCommission, TradeStatus FROM TRACE_DETAILS WHERE StarsReferenceID='Boun_MBS_FUSION_22' and tranID=2"
+        },
+        { "type": "assert", "column": "TradeStatus", "expected": "W" },
+        { "type": "assert", "column": "BuyerCommission", "expected": "0.000000" },
+        { "type": "assert", "column": "SellerCommission", "expected": "0.000000" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "10",
+      "title": "Insert CORR Trade (2nd Modify)",
+      "actions": [
+        { "print": "\n\nStep 10: Inserting CORR trade (2nd modify)..." },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'Boun_MBS_FUSION_22','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 1 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "11",
+      "title": "Trigger CORR Processing (2nd)",
+      "actions": [
+        { "print": "\n\nStep 11: Triggering CORR processing (2nd)..." },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET id_ver_fo=3, trace_status=null, id_sts_trd='CORR', id_cpty_mpid='A', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', id_typ_trd_stars='B', buyer_commission=-99999.99, seller_commission=-99999.99 ,pr_imnt_trd_trcy=113 WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=1 AND trace_status='DNR'"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 12 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "12",
+      "title": "Validate CORR → WASACK (2nd)",
+      "actions": [
+        { "print": "\n\nStep 12: Validating WASACK (2nd)..." },
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades_athena WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=3"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "WASACK"
+        },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "13",
+      "title": "Validate TRACE_DETAILS After CORR (2nd)",
+      "actions": [
+        { "print": "\n\nStep 13: Validating TRACE_DETAILS again (2nd)..." },
+        {
+          "type": "select",
+          "statement": "SELECT BSIndicator, SellerCommission, BuyerCommission, TradeStatus FROM TRACE_DETAILS WHERE StarsReferenceID='Boun_MBS_FUSION_22' and tranID=3"
+        },
+        { "type": "assert", "column": "TradeStatus", "expected": "W" },
+        { "type": "assert", "column": "BuyerCommission", "expected": "0.000000" },
+        { "type": "assert", "column": "SellerCommission", "expected": "0.000000" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+{
+      "step_id": "14",
+      "title": "Update Preparation date time -- so Reversal",
+      "actions": [
+        { "print": "\n\nStep 15: Reversal" },
+        {
+          "type": "sql",
+          "statement": "update TRACE_DETAILS set PreparationDateTime='2026-02-23 05:23:48.8770000' where StarsReferenceID='Boun_MBS_FUSION_22'"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+	
+    {
+      "step_id": "15",
+      "title": "Insert CORR Trade (3rd Modify)",
+      "actions": [
+        { "print": "\n\nStep 14: Inserting CORR trade (3rd modify)..." },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'Boun_MBS_FUSION_22','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 1 }
+      ]
+    },
+
+
+
+
+
+    {
+      "step_id": "16",
+      "title": "Trigger CORR Processing (3rd)",
+      "actions": [
+        { "print": "\n\nStep 15: Triggering CORR processing (3rd)..." },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET id_ver_fo=4, trace_status=null, id_sts_trd='CORR', id_cpty_mpid='A', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', id_typ_trd_stars='B', buyer_commission=-999999999, seller_commission=-999999999,pr_imnt_trd_trcy=119 WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=1 AND trace_status='DNR'"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 12 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "17",
+      "title": "Validate CORR → WASACK (3rd)",
+      "actions": [
+        { "print": "\n\nStep 16: Validating WASACK (3rd)..." },
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades_athena WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=4"
+        },
+        
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "18",
+      "title": "Validate TRACE_DETAILS After CORR (3rd)",
+      "actions": [
+        { "print": "\n\nStep 17: Validating TRACE_DETAILS again (3rd)..." },
+        {
+          "type": "select",
+          "statement": "SELECT BSIndicator, SellerCommission, BuyerCommission, TradeStatus FROM TRACE_DETAILS WHERE StarsReferenceID='Boun_MBS_FUSION_22' and tranID=4"
+        },
+       
+        { "type": "assert", "column": "BuyerCommission", "expected": "0.000000" },
+        { "type": "assert", "column": "SellerCommission", "expected": "0.000000" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "19",
+      "title": "Insert Cancel Trade..........",
+      "actions": [
+        { "print": "\n\nStep 18: Inserting Canc trade ..." },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'Boun_MBS_FUSION_22','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 1 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "20",
+      "title": "Trigger Cancel Processing (4th)",
+      "actions": [
+        { "print": "\n\nStep 20: Triggering CORR processing (4th)..." },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET id_ver_fo=5, trace_status=null, id_sts_trd='CANC', id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', id_typ_trd_stars='B', buyer_commission=-99.99, seller_commission=-99.99 ,pr_imnt_trd_trcy=113 WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=1 AND trace_status='DNR'"
+        },
+        { "type": "commit" },
+        { "type": "sleep", "seconds": 12 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "21",
+      "title": "Validate Cancel → CANCACK (4th)",
+      "actions": [
+        { "print": "\n\nStep 20: Validating CANCACK (4th)..." },
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades_athena WHERE stars_trade_id='Boun_MBS_FUSION_22' AND id_ver_fo=5"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "CANCACK"
+        },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    },
+
+
+
+    {
+      "step_id": "22",
+      "title": "Validate TRACE_DETAILS After CORR (4th)",
+      "actions": [
+        { "print": "\n\nStep 21: Validating TRACE_DETAILS again (4th)..." },
+        {
+          "type": "select",
+          "statement": "SELECT BSIndicator, SellerCommission, BuyerCommission, TradeStatus FROM TRACE_DETAILS WHERE StarsReferenceID='Boun_MBS_FUSION_22' and TranID=5"
+        },
+        { "type": "assert", "column": "TradeStatus", "expected": "C" },
+        { "type": "assert", "column": "BuyerCommission", "expected": "0.000000" },
+        { "type": "assert", "column": "SellerCommission", "expected": "0.000000" },
+        { "type": "sleep", "seconds": 5 }
+      ]
+    }
+
+
+
+  ]
+}
