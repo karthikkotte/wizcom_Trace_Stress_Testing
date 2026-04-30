@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import pyodbc
 import logging
 import re
@@ -71,6 +72,28 @@ def setup_logger(log_file_path: str) -> logging.Logger:
     logger.addHandler(console_handler)
     
     return logger
+
+
+class TeeStdout:
+    """Write console output to terminal and a file."""
+    def __init__(self, original_stdout, file_handle):
+        self.original_stdout = original_stdout
+        self.file_handle = file_handle
+
+    def write(self, data):
+        self.original_stdout.write(data)
+        self.file_handle.write(data)
+
+    def flush(self):
+        self.original_stdout.flush()
+        self.file_handle.flush()
+
+
+def _sanitize_filename(name: str) -> str:
+    """Make safe filename from testcase/stars id."""
+    value = (name or "Unknown").strip()
+    value = re.sub(r'[\\/:*?"<>|]+', "_", value)
+    return value or "Unknown"
 
 
 def calculate_dates() -> Tuple[str, str]:
@@ -587,6 +610,88 @@ def run_linux_command(linux_credentials: Dict[str, Any], command: str, timeout: 
         client.close()
 
 
+def _extract_fix_tag_value(message: str, tag: str) -> Optional[str]:
+    """Extract FIX tag value from a message with SOH/^A or compact FIX style."""
+    normalized = message.replace('\x01', '^A')
+    m = re.search(rf"(?:^|\^A){re.escape(tag)}=([^^\]]+)", normalized)
+    if m:
+        return m.group(1).strip()
+    # Fallback for compact logs like ...49=JPMS50=44B2... without delimiters
+    m2 = re.search(rf"{re.escape(tag)}=(.*?)(?=\d{{2,5}}=|$)", normalized)
+    return m2.group(1).strip() if m2 else None
+
+
+def _extract_fix_tag_value_last(message: str, tag: str) -> Optional[str]:
+    """Extract last occurrence of FIX tag from a larger text block/window."""
+    normalized = message.replace('\x01', '^A')
+    vals = re.findall(rf"(?:\^A|^){re.escape(tag)}=([^^\]\r\n]+)", normalized, flags=re.MULTILINE)
+    if vals:
+        return vals[-1].strip()
+    # Fallback for compact format without explicit delimiters
+    vals2 = re.findall(rf"{re.escape(tag)}=(.*?)(?=\d{{2,5}}=|$)", normalized, flags=re.DOTALL)
+    if vals2:
+        return vals2[-1].strip()
+    return None
+
+
+def _extract_tran_id_from_xml(message: str) -> Optional[str]:
+    # Supports both plain XML and encoded XML fragments in logs.
+    m = re.search(
+        r"(?:<|&lt;)TranID(?:>|&gt;)\s*([^<>&]+?)\s*(?:</|&lt;/)TranID(?:>|&gt;)",
+        message,
+        re.IGNORECASE,
+    )
+    if not m:
+        # Fallback for partially formatted logs
+        m = re.search(r"TranID\s*>\s*([^<\s]+)\s*<\s*/\s*TranID", message, re.IGNORECASE)
+    return m.group(1).strip() if m else None
+
+
+def _extract_bs_indicator_from_xml(message: str) -> Optional[str]:
+    m = re.search(
+        r"(?:<|&lt;)BSIndicator(?:>|&gt;)\s*([^<>&]+?)\s*(?:</|&lt;/)BSIndicator(?:>|&gt;)",
+        message,
+        re.IGNORECASE,
+    )
+    if not m:
+        m = re.search(r"BSIndicator\s*>\s*([^<\s]+)\s*<\s*/\s*BSIndicator", message, re.IGNORECASE)
+    return m.group(1).strip() if m else None
+
+
+def _extract_xml_field(message: str, field_name: str) -> Optional[str]:
+    m = re.search(
+        rf"(?:<|&lt;){re.escape(field_name)}(?:>|&gt;)\s*([^<>&]*?)\s*(?:</|&lt;/){re.escape(field_name)}(?:>|&gt;)",
+        message,
+        re.IGNORECASE,
+    )
+    if not m:
+        m = re.search(
+            rf"{re.escape(field_name)}\s*>\s*([^<\s]+)\s*<\s*/\s*{re.escape(field_name)}",
+            message,
+            re.IGNORECASE,
+        )
+    return m.group(1).strip() if m else None
+
+
+def _fetch_fix_trade_report_id(cursor: pyodbc.Cursor, stars_reference_id: str, tran_id: Any) -> Optional[str]:
+    """Fetch FixTradeReportID from TRACE_DETAILS for given StarsReferenceID + TranID."""
+    candidate_queries = [
+        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=?",
+        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=?",
+        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=?",
+        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=?",
+    ]
+    for q in candidate_queries:
+        try:
+            cursor.execute(q, stars_reference_id, tran_id)
+            row = cursor.fetchone()
+            if row and row[0] is not None:
+                return str(row[0]).strip()
+        except Exception:
+            continue
+    return None
+
+
 def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str, step_id: str,
                    midnight_yesterday: str = None, current_timestamp: str = None,
                    query_results: Optional[Dict] = None, json_filename: str = '',
@@ -838,10 +943,263 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             print(f"❌ {log_prefix} Step {step_id}: Linux command failed: {err_msg}")
             raise
         return None
+
+    elif action_type == 'verify_fix_tags':
+        if not linux_credentials:
+            error_msg = f"{log_prefix} Step {step_id}: verify_fix_tags requires linux_credentials in JSON"
+            logger.error(sanitize_for_logging(error_msg))
+            print(f"❌ {error_msg}")
+            raise ValueError(error_msg)
+        log_file = action.get('log_file') or "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway/logs/trace-gateway.log"
+        search_text = action.get('search_text') or "Sending Trace Request message TRADE RESPONSE message"
+        required_substrings = action.get('required_substrings') or []
+        tags = action.get('tags') or ["12", "13", "22034", "528"]
+        sender_tag = str(action.get('sender_tag', '49'))
+        sender_not_equals = str(action.get('sender_not_equals', 'FNRA'))
+        use_fix_trade_report_id = bool(action.get('use_fix_trade_report_id', False))
+        tail_lines = int(action.get('tail_lines', 5000))
+        fail_on_missing = bool(action.get('fail_on_missing', True))
+        timeout_sec = int(action.get('timeout', 60))
+
+        command = f"tail -n {tail_lines} {log_file}"
+        logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Reading log via SSH: {command}"))
+        stdout, stderr, exit_code = run_linux_command(linux_credentials, command, timeout=timeout_sec)
+        if exit_code != 0:
+            err = f"{log_prefix} Step {step_id}: Failed to read log file {log_file} (exit_code={exit_code}) {stderr[:300]}"
+            logger.error(sanitize_for_logging(err))
+            print(f"❌ {err}")
+            raise RuntimeError(err)
+
+        lines = stdout.splitlines()
+        id_ver_fo = action.get('id_ver_fo')
+        stars_reference_id = action.get('stars_reference_id', testcase_id)
+        fix_trade_report_id = None
+        if use_fix_trade_report_id and id_ver_fo is not None:
+            fix_trade_report_id = _fetch_fix_trade_report_id(cursor, str(stars_reference_id), id_ver_fo)
+            if fix_trade_report_id:
+                required_substrings = list(required_substrings) + [fix_trade_report_id]
+
+        indexed_candidates = [(i, ln) for i, ln in enumerate(lines) if search_text in ln]
+        # Fallback: many logs print FIX as "TradeCaptureReport to be sent is : [...]"
+        if not indexed_candidates:
+            fallback_search = str(action.get('fallback_search_text', 'TradeCaptureReport to be sent is'))
+            indexed_candidates = [(i, ln) for i, ln in enumerate(lines) if fallback_search in ln]
+        if required_substrings:
+            filtered_candidates = []
+            for i, ln in indexed_candidates:
+                # Substrings can live in adjacent lines (e.g., FIXTransformation line + next FIX payload line)
+                start = max(0, i - 3)
+                end = min(len(lines), i + 7)
+                ctx = "\n".join(lines[start:end])
+                if all(str(sub) in ctx for sub in required_substrings):
+                    filtered_candidates.append((i, ln))
+            indexed_candidates = filtered_candidates
+        indexed_candidates = [
+            (i, ln) for i, ln in indexed_candidates
+            if (_extract_fix_tag_value(ln, sender_tag) or "").strip().upper() != sender_not_equals.upper()
+        ]
+        extracted = {str(tag): None for tag in tags}
+        no_remuneration_indicator = None
+        reporting_party_capacity = None
+        fix_528_value = None
+        bs_indicator = None
+        seller_commission = None
+        buyer_commission = None
+
+        if indexed_candidates:
+            line_index, fix_line = indexed_candidates[-1]
+            # If we matched transformation marker line, switch to the nearby FIX payload line.
+            if "TradeCaptureReport to be sent is" not in fix_line:
+                start = max(0, line_index - 2)
+                end = min(len(lines), line_index + 8)
+                for j in range(start, end):
+                    if "TradeCaptureReport to be sent is" in lines[j]:
+                        line_index, fix_line = j, lines[j]
+                        break
+            print(f"{log_prefix} Step {step_id}: Matched log line for tag extraction:")
+            print(f"{log_prefix} Step {step_id}: {fix_line}")
+            extracted = {str(tag): _extract_fix_tag_value(fix_line, str(tag)) for tag in tags}
+            no_remuneration_indicator = _extract_xml_field(fix_line, "NoRemunerationIndicator")
+            reporting_party_capacity = _extract_xml_field(fix_line, "ReportingPartyCapacity")
+            fix_528_value = _extract_fix_tag_value(fix_line, "528")
+            bs_indicator = _extract_fix_tag_value(fix_line, "54")
+            if bs_indicator is None:
+                bs_indicator = _extract_bs_indicator_from_xml(fix_line)
+            if (
+                bs_indicator is None
+                or no_remuneration_indicator is None
+                or reporting_party_capacity is None
+                or fix_528_value is None
+            ):
+                start = max(0, line_index - 120)
+                window = "\n".join(lines[start:line_index + 1])
+                if bs_indicator is None:
+                    bs_indicator = _extract_bs_indicator_from_xml(window)
+                if no_remuneration_indicator is None:
+                    no_remuneration_indicator = _extract_xml_field(window, "NoRemunerationIndicator")
+                if reporting_party_capacity is None:
+                    reporting_party_capacity = _extract_xml_field(window, "ReportingPartyCapacity")
+                if fix_528_value is None:
+                    fix_528_value = _extract_fix_tag_value(window, "528")
+            seller_commission = _extract_xml_field(fix_line, "SellerCommission")
+            buyer_commission = _extract_xml_field(fix_line, "BuyerCommission")
+            if seller_commission is None or buyer_commission is None:
+                start = max(0, line_index - 120)
+                window = "\n".join(lines[start:line_index + 1])
+                if seller_commission is None:
+                    seller_commission = _extract_xml_field(window, "SellerCommission")
+                if buyer_commission is None:
+                    buyer_commission = _extract_xml_field(window, "BuyerCommission")
+            # Tag fallback: if any FIX tag missing on matched line, scan nearby window
+            start = max(0, line_index - 120)
+            end = min(len(lines), line_index + 21)
+            window = "\n".join(lines[start:end])
+            for t in tags:
+                k = str(t)
+                if extracted.get(k) is None:
+                    extracted[k] = _extract_fix_tag_value_last(window, k)
+            # Global fallback: if still missing, scan full log tail text
+            for t in tags:
+                k = str(t)
+                if extracted.get(k) is None:
+                    extracted[k] = _extract_fix_tag_value_last(stdout, k)
+            # Prefer TranID from XML near the matched FIX line (often appears above it)
+            tran_from_xml = _extract_tran_id_from_xml(fix_line)
+            if tran_from_xml is None:
+                start = max(0, line_index - 120)
+                window = "\n".join(lines[start:line_index + 1])
+                tran_from_xml = _extract_tran_id_from_xml(window)
+            if tran_from_xml is None:
+                # Last fallback: search full stdout up to matched FIX location for nearest TranID
+                all_text = "\n".join(lines)
+                fix_pos = all_text.rfind(fix_line)
+                pre_text = all_text[:fix_pos if fix_pos >= 0 else len(all_text)]
+                hits = re.findall(
+                    r"(?:<|&lt;)TranID(?:>|&gt;)\s*([^<>&]+?)\s*(?:</|&lt;/)TranID(?:>|&gt;)",
+                    pre_text,
+                    flags=re.IGNORECASE,
+                )
+                if hits:
+                    tran_from_xml = hits[-1].strip()
+                if bs_indicator is None:
+                    bs_hits = re.findall(
+                        r"(?:<|&lt;)BSIndicator(?:>|&gt;)\s*([^<>&]+?)\s*(?:</|&lt;/)BSIndicator(?:>|&gt;)",
+                        pre_text,
+                        flags=re.IGNORECASE,
+                    )
+                    if bs_hits:
+                        bs_indicator = bs_hits[-1].strip()
+                if no_remuneration_indicator is None:
+                    nr_hits = re.findall(
+                        r"(?:<|&lt;)NoRemunerationIndicator(?:>|&gt;)\s*([^<>&]*?)\s*(?:</|&lt;/)NoRemunerationIndicator(?:>|&gt;)",
+                        pre_text,
+                        flags=re.IGNORECASE,
+                    )
+                    if nr_hits:
+                        no_remuneration_indicator = nr_hits[-1].strip()
+                if reporting_party_capacity is None:
+                    rpc_hits = re.findall(
+                        r"(?:<|&lt;)ReportingPartyCapacity(?:>|&gt;)\s*([^<>&]*?)\s*(?:</|&lt;/)ReportingPartyCapacity(?:>|&gt;)",
+                        pre_text,
+                        flags=re.IGNORECASE,
+                    )
+                    if rpc_hits:
+                        reporting_party_capacity = rpc_hits[-1].strip()
+                if fix_528_value is None:
+                    fix_528_value = _extract_fix_tag_value(pre_text, "528")
+                if seller_commission is None:
+                    sc_hits = re.findall(
+                        r"(?:<|&lt;)SellerCommission(?:>|&gt;)\s*([^<>&]+?)\s*(?:</|&lt;/)SellerCommission(?:>|&gt;)",
+                        pre_text,
+                        flags=re.IGNORECASE,
+                    )
+                    if sc_hits:
+                        seller_commission = sc_hits[-1].strip()
+                if buyer_commission is None:
+                    bc_hits = re.findall(
+                        r"(?:<|&lt;)BuyerCommission(?:>|&gt;)\s*([^<>&]+?)\s*(?:</|&lt;/)BuyerCommission(?:>|&gt;)",
+                        pre_text,
+                        flags=re.IGNORECASE,
+                    )
+                    if bc_hits:
+                        buyer_commission = bc_hits[-1].strip()
+            if tran_from_xml:
+                id_ver_fo = tran_from_xml
+            # If DB lookup missed, derive FixTradeReportID from FIX(571) or XML near matched content.
+            if not fix_trade_report_id:
+                fix_trade_report_id = (
+                    _extract_fix_tag_value_last(window, "571")
+                    or _extract_fix_tag_value_last(fix_line, "571")
+                    or _extract_xml_field(window, "FixTradeReportID")
+                    or _extract_xml_field(fix_line, "FixTradeReportID")
+                )
+        else:
+            warn = (
+                f"{log_prefix} Step {step_id}: No log line found with text '{search_text}' "
+                f"where {sender_tag}!={sender_not_equals}. Printing NOT found table and continuing."
+            )
+            logger.warning(sanitize_for_logging(warn))
+            print(f"⚠️ {warn}")
+
+        if id_ver_fo is None:
+            id_ver_fo = "NOT found"
+        rows = [
+            ("TranID", id_ver_fo if id_ver_fo is not None else "NOT found"),
+            ("StarsReferenceID", stars_reference_id if stars_reference_id else "NOT found"),
+            ("FixTradeReportID", fix_trade_report_id if fix_trade_report_id else "NOT found"),
+            (
+                "NoRemunerationIndicator",
+                "Blank" if no_remuneration_indicator == "" else (
+                    no_remuneration_indicator if no_remuneration_indicator is not None else "NOT found"
+                ),
+            ),
+            (
+                "ReportingPartyCapacity",
+                "Blank" if reporting_party_capacity == "" else (
+                    reporting_party_capacity if reporting_party_capacity is not None else "NOT found"
+                ),
+            ),
+            ("528", fix_528_value if fix_528_value is not None else "NOT found"),
+            ("BSIndicator", bs_indicator if bs_indicator is not None else "NOT found"),
+            ("SellerCommission", seller_commission if seller_commission is not None else "NOT found"),
+            ("BuyerCommission", buyer_commission if buyer_commission is not None else "NOT found"),
+        ] + [(k, v if v is not None else "NOT found") for k, v in extracted.items()]
+        col1 = max(len("Tag"), max(len(r[0]) for r in rows)) if rows else len("Tag")
+        col2 = max(len("Value"), max(len(str(r[1])) for r in rows)) if rows else len("Value")
+        border = f"+-{'-' * col1}-+-{'-' * col2}-+"
+        print(f"{log_prefix} Step {step_id}: Extracted FINRA tags table")
+        print(border)
+        print(f"| {'Tag'.ljust(col1)} | {'Value'.ljust(col2)} |")
+        print(border)
+        for tag, value in rows:
+            print(f"| {tag.ljust(col1)} | {str(value).ljust(col2)} |")
+        print(border)
+        logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Extracted FINRA tags table"))
+        logger.info(sanitize_for_logging(border))
+        logger.info(sanitize_for_logging(f"| {'Tag'.ljust(col1)} | {'Value'.ljust(col2)} |"))
+        logger.info(sanitize_for_logging(border))
+        for tag, value in rows:
+            logger.info(sanitize_for_logging(f"| {tag.ljust(col1)} | {str(value).ljust(col2)} |"))
+        logger.info(sanitize_for_logging(border))
+        tags_msg = ", ".join([f"{k}={v if v is not None else 'NOT found'}" for k, v in extracted.items()])
+        logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Extracted tags from FIX line -> {tags_msg}"))
+        print(f"{log_prefix} Step {step_id}: Sleeping for 10 seconds after tag print...")
+        time.sleep(10)
+
+        missing = [k for k, v in extracted.items() if v is None]
+        for k in missing:
+            print(f"{log_prefix} Step {step_id}: tag {k} NOT found")
+            logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: tag {k} NOT found"))
+        if missing and fail_on_missing and indexed_candidates:
+            err = f"{log_prefix} Step {step_id}: Missing required FIX tags in TRADE RESPONSE log: {', '.join(missing)}"
+            logger.error(sanitize_for_logging(err))
+            print(f"❌ {err}")
+            raise AssertionError(err)
+        return None
     
     else:
         # Provide helpful error message with supported action types
-        supported_types = ['sql', 'commit', 'rollback', 'select', 'assert', 'sleep', 'wait', 'print', 'llm_validate_commission', 'linux']
+        supported_types = ['sql', 'commit', 'rollback', 'select', 'assert', 'sleep', 'wait', 'print', 'llm_validate_commission', 'linux', 'verify_fix_tags']
         error_msg = (
             f"{log_prefix} Step {step_id}: Unknown action type '{action_type}'. "
             f"Supported types: {', '.join(supported_types)}"
@@ -866,7 +1224,10 @@ def execute_step(step: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str,
     log_prefix = f"[{json_filename} - {testcase_id}]" if json_filename else f"[{testcase_id}]"
     
     logger.info(sanitize_for_logging(f"{log_prefix} Starting Step {step_id}: {title}"))
-    print(f"\n{log_prefix} Starting Step {step_id}: {title}")
+    print("\n" + "=" * 100)
+    print(f"{log_prefix} | STEP {step_id} START")
+    print(f"{log_prefix} | Title: {title}")
+    print("=" * 100)
     
     # Check if there's an INSERT INTO trace_trades_athena statement in JSON actions
     has_insert_in_json = False
@@ -931,7 +1292,10 @@ def execute_step(step: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str,
         )
     
     logger.info(sanitize_for_logging(f"{log_prefix} Completed Step {step_id}: {title}"))
-    print(f"{log_prefix} Completed Step {step_id}: {title}\n")
+    print(f"{log_prefix} | STEP {step_id} COMPLETED: {title}")
+    print("-" * 100)
+    print()
+    print()
 
 
 def process_json_file(json_file_path: Path) -> None:
@@ -950,6 +1314,17 @@ def process_json_file(json_file_path: Path) -> None:
             testcase = json.load(f)
         
         testcase_id = testcase.get('testcase_id', 'Unknown')
+        testcase_file_handler = None
+        try:
+            testcase_log_file = Path("logs/CA") / f"{_sanitize_filename(testcase_id)}.log"
+            testcase_log_file.parent.mkdir(parents=True, exist_ok=True)
+            testcase_file_handler = logging.FileHandler(str(testcase_log_file), encoding='utf-8')
+            testcase_file_handler.setLevel(logging.INFO)
+            testcase_file_handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(funcName)s - %(message)s'))
+            logger.addHandler(testcase_file_handler)
+        except Exception as ex:
+            logger.warning(sanitize_for_logging(f"Unable to create testcase log handler for {testcase_id}: {ex}"))
+
         description = testcase.get('description', 'No description')
         raw_db_creds = testcase.get('database_credentials', {})
         steps = testcase.get('steps', [])
@@ -1036,6 +1411,12 @@ def process_json_file(json_file_path: Path) -> None:
                     logger.info(sanitize_for_logging(f"[{testcase_id}] Database connection '{db_name}' closed"))
                 except Exception as ex:
                     logger.warning(sanitize_for_logging(f"[{testcase_id}] Error closing connection '{db_name}': {ex}"))
+            if testcase_file_handler is not None:
+                try:
+                    logger.removeHandler(testcase_file_handler)
+                    testcase_file_handler.close()
+                except Exception:
+                    pass
     
     except json.JSONDecodeError as e:
         logger.error(f"Error parsing JSON file {json_file_path.name}: {e}")
@@ -1080,11 +1461,19 @@ def main():
 
 
 if __name__ == "__main__":
-    # Setup logging
-    log_file = Path("logs/trace-StressTesting.log")
-    log_file.parent.mkdir(exist_ok=True)  # Create logs directory if it doesn't exist
+    # Setup logging (CA folder for GEM runs)
+    log_file = Path("logs/CA/trace-StressTesting.log")
+    log_file.parent.mkdir(parents=True, exist_ok=True)
     logger = setup_logger(str(log_file))
-    
-    # Run main function
-    main()
+
+    # Save console output for GEM runs under logs/CA
+    console_log_file = Path("logs/CA/trace-StressTesting-console.log")
+    console_log_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(console_log_file, "a", encoding="utf-8") as _console_fp:
+        original_stdout = sys.stdout
+        try:
+            sys.stdout = TeeStdout(original_stdout, _console_fp)
+            main()
+        finally:
+            sys.stdout = original_stdout
 

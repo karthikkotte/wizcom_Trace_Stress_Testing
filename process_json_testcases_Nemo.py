@@ -357,6 +357,42 @@ def run_linux_command(linux_credentials: Dict[str, Any], command: str, timeout: 
         client.close()
 
 
+def _extract_fix_tag_value(message: str, tag: str) -> Optional[str]:
+    normalized = message.replace('\x01', '^A')
+    m = re.search(rf"(?:^|\^A){re.escape(tag)}=([^^\]\r\n]+)", normalized)
+    if m:
+        return m.group(1).strip()
+    m2 = re.search(rf"{re.escape(tag)}=(.*?)(?=\d{{2,5}}=|$)", normalized)
+    return m2.group(1).strip() if m2 else None
+
+
+def _extract_fix_tag_value_last(message: str, tag: str) -> Optional[str]:
+    normalized = message.replace('\x01', '^A')
+    vals = re.findall(rf"(?:\^A|^){re.escape(tag)}=([^^\]\r\n]+)", normalized, flags=re.MULTILINE)
+    if vals:
+        return vals[-1].strip()
+    vals2 = re.findall(rf"{re.escape(tag)}=(.*?)(?=\d{{2,5}}=|$)", normalized, flags=re.DOTALL)
+    return vals2[-1].strip() if vals2 else None
+
+
+def _fetch_fix_trade_report_id(cursor: pyodbc.Cursor, stars_reference_id: str, tran_id: Any) -> Optional[str]:
+    candidate_queries = [
+        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=?",
+        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=?",
+        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=?",
+        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=?",
+    ]
+    for q in candidate_queries:
+        try:
+            cursor.execute(q, stars_reference_id, tran_id)
+            row = cursor.fetchone()
+            if row and row[0] is not None:
+                return str(row[0]).strip()
+        except Exception:
+            continue
+    return None
+
+
 def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str, step_id: str,
                    midnight_yesterday: str = None, current_timestamp: str = None,
                    query_results: Optional[Dict] = None, json_filename: str = '',
@@ -580,6 +616,89 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             raise
         return None
 
+    elif action_type == 'verify_fix_tags':
+        if not linux_credentials:
+            error_msg = f"{log_prefix} Step {step_id}: verify_fix_tags requires linux_credentials in JSON"
+            logger.error(sanitize_for_logging(error_msg))
+            print(f"❌ {error_msg}")
+            raise ValueError(error_msg)
+        log_file = action.get('log_file') or "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway/logs/trace-service.log"
+        search_text = action.get('search_text') or "FIXTransformation:192"
+        required_substrings = action.get('required_substrings') or []
+        tags = action.get('tags') or ["80", "32"]
+        sender_tag = str(action.get('sender_tag', '49'))
+        sender_not_equals = str(action.get('sender_not_equals', 'FNRA'))
+        use_fix_trade_report_id = bool(action.get('use_fix_trade_report_id', False))
+        tail_lines = int(action.get('tail_lines', 5000))
+        timeout_sec = int(action.get('timeout', 60))
+
+        id_ver_fo = action.get('id_ver_fo')
+        stars_reference_id = action.get('stars_reference_id', testcase_id)
+        fix_trade_report_id = None
+        if use_fix_trade_report_id and id_ver_fo is not None:
+            fix_trade_report_id = _fetch_fix_trade_report_id(cursor, str(stars_reference_id), id_ver_fo)
+            if fix_trade_report_id:
+                required_substrings = list(required_substrings) + [fix_trade_report_id]
+
+        command = f"tail -n {tail_lines} {log_file}"
+        stdout, stderr, exit_code = run_linux_command(linux_credentials, command, timeout=timeout_sec)
+        if exit_code != 0:
+            err = f"{log_prefix} Step {step_id}: Failed to read log file {log_file} (exit_code={exit_code}) {stderr[:300]}"
+            logger.error(sanitize_for_logging(err))
+            print(f"❌ {err}")
+            raise RuntimeError(err)
+
+        lines = stdout.splitlines()
+        indexed_candidates = [(i, ln) for i, ln in enumerate(lines) if search_text in ln]
+        if not indexed_candidates:
+            fallback_search = str(action.get('fallback_search_text', 'TradeCaptureReport to be sent is'))
+            indexed_candidates = [(i, ln) for i, ln in enumerate(lines) if fallback_search in ln]
+        if required_substrings:
+            filtered_candidates = []
+            for i, ln in indexed_candidates:
+                start = max(0, i - 3)
+                end = min(len(lines), i + 7)
+                ctx = "\n".join(lines[start:end])
+                if all(str(sub) in ctx for sub in required_substrings):
+                    filtered_candidates.append((i, ln))
+            indexed_candidates = filtered_candidates
+        indexed_candidates = [
+            (i, ln) for i, ln in indexed_candidates
+            if (_extract_fix_tag_value(ln, sender_tag) or "").strip().upper() != sender_not_equals.upper()
+        ]
+
+        extracted = {str(tag): None for tag in tags}
+        if indexed_candidates:
+            line_index, fix_line = indexed_candidates[-1]
+            if "TradeCaptureReport to be sent is" not in fix_line:
+                start = max(0, line_index - 2)
+                end = min(len(lines), line_index + 8)
+                for j in range(start, end):
+                    if "TradeCaptureReport to be sent is" in lines[j]:
+                        line_index, fix_line = j, lines[j]
+                        break
+            for t in tags:
+                k = str(t)
+                extracted[k] = _extract_fix_tag_value(fix_line, k)
+            start = max(0, line_index - 120)
+            end = min(len(lines), line_index + 21)
+            window = "\n".join(lines[start:end])
+            for t in tags:
+                k = str(t)
+                if extracted.get(k) is None:
+                    extracted[k] = _extract_fix_tag_value_last(window, k)
+                if extracted.get(k) is None:
+                    extracted[k] = _extract_fix_tag_value_last(stdout, k)
+            if not fix_trade_report_id:
+                fix_trade_report_id = _extract_fix_tag_value_last(window, "571") or _extract_fix_tag_value_last(fix_line, "571")
+        else:
+            print(f"{log_prefix} Step {step_id}: No matching line found, continuing with NOT found values")
+
+        tags_msg = ", ".join([f"{k}={v if v is not None else 'NOT found'}" for k, v in extracted.items()])
+        print(f"{log_prefix} Step {step_id}: FixTradeReportID={fix_trade_report_id or 'NOT found'} | {tags_msg}")
+        logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: verify_fix_tags -> FixTradeReportID={fix_trade_report_id or 'NOT found'} | {tags_msg}"))
+        return None
+
     elif action_type == 'assert_linux_output':
         if not linux_output or step_id not in linux_output:
             error_msg = f"{log_prefix} Step {step_id}: No linux command output available for assertion (run a 'linux' action first in this step)"
@@ -633,7 +752,7 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
 
     else:
         # Provide helpful error message with supported action types
-        supported_types = ['sql', 'commit', 'rollback', 'select', 'assert', 'sleep', 'wait', 'print', 'linux', 'assert_linux_output']
+        supported_types = ['sql', 'commit', 'rollback', 'select', 'assert', 'sleep', 'wait', 'print', 'linux', 'assert_linux_output', 'verify_fix_tags']
         error_msg = (
             f"{log_prefix} Step {step_id}: Unknown action type '{action_type}'. "
             f"Supported types: {', '.join(supported_types)}"
@@ -865,8 +984,8 @@ def main():
 
 if __name__ == "__main__":
     # Setup logging
-    log_file = Path("logs/trace-StressTesting.log")
-    log_file.parent.mkdir(exist_ok=True)  # Create logs directory if it doesn't exist
+    log_file = Path("logs/SP/trace-StressTesting.log")
+    log_file.parent.mkdir(parents=True, exist_ok=True)  # Create logs directory if it doesn't exist
     logger = setup_logger(str(log_file))
     
     # Run main function

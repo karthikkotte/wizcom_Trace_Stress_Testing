@@ -83,7 +83,7 @@
       "actions": [
         {
           "type": "sql",
-          "statement": "UPDATE trace_trades_athena SET trace_status=null, id_sts_trd='NEW', id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration='N', market_type='P' WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=1"
+          "statement": "UPDATE trace_trades_athena SET trace_status=null, id_sts_trd='NEW', id_cpcty_trd='P', id_typ_trd_stars='S', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='A', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration=' ', market_type='S1' WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=1"
         },
         {
           "type": "commit"
@@ -96,6 +96,35 @@
     },
     {
       "step_id": "6",
+      "title": "Python log verification after Trigger NEW NULL (id_ver_fo=1)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check after Trigger NEW NULL (id_ver_fo=1): capture tag 12, 13, 22034, 22016 sent to FINRA"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "528"
+          ],
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "Ag-3.4-NoRem-Aff-CA-Sec",
+          "id_ver_fo": "1",
+          "use_fix_trade_report_id": true
+        }
+      ]
+    },
+    {
+      "step_id": "7",
       "title": "Insert CORR Trade (id_ver_fo=2)",
       "actions": [
         {
@@ -108,12 +137,12 @@
       ]
     },
     {
-      "step_id": "7",
+      "step_id": "8",
       "title": "Trigger CORR NULL (id_ver_fo=2)",
       "actions": [
         {
           "type": "sql",
-          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=2000, id_sts_trd='CORR', id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration='N', market_type='P' WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=2"
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=2000, id_sts_trd='CORR', id_cpcty_trd='P', id_typ_trd_stars='S', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='A', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration=' ', market_type='S1' WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=2"
         },
         {
           "type": "commit"
@@ -125,7 +154,7 @@
       ]
     },
     {
-      "step_id": "8",
+      "step_id": "9",
       "title": "Update Preparation date time -- so Reversal",
       "actions": [
         {
@@ -145,7 +174,36 @@
       ]
     },
     {
-      "step_id": "9",
+      "step_id": "10",
+      "title": "Python log verification after Update Preparation date time -- so Reversal",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check after Update Preparation date time -- so Reversal: capture tag 12, 13, 22034, 22016 sent to FINRA"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "528"
+          ],
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "Ag-3.4-NoRem-Aff-CA-Sec",
+          "id_ver_fo": "2",
+          "use_fix_trade_report_id": true
+        }
+      ]
+    },
+    {
+      "step_id": "11",
       "title": "Insert CORR Trade -- REVERSAL (id_ver_fo=3)",
       "actions": [
         {
@@ -158,12 +216,12 @@
       ]
     },
     {
-      "step_id": "10",
+      "step_id": "12",
       "title": "Trigger CORR NULL (id_ver_fo=3)",
       "actions": [
         {
           "type": "sql",
-          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=3000, id_sts_trd='CORR', id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration='N', market_type='P' WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=3"
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=3000, id_sts_trd='CORR', id_cpcty_trd='P', id_typ_trd_stars='S', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='A', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration=' ', market_type='S1' WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=3"
         },
         {
           "type": "commit"
@@ -175,7 +233,36 @@
       ]
     },
     {
-      "step_id": "11",
+      "step_id": "13",
+      "title": "Python log verification after Trigger CORR NULL (id_ver_fo=3)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check after Trigger CORR NULL (id_ver_fo=3): capture tag 12, 13, 22034, 22016 sent to FINRA"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "528"
+          ],
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "Ag-3.4-NoRem-Aff-CA-Sec",
+          "id_ver_fo": "3",
+          "use_fix_trade_report_id": true
+        }
+      ]
+    },
+    {
+      "step_id": "14",
       "title": "Insert CANCEL (id_ver_fo=4)",
       "actions": [
         {
@@ -188,12 +275,12 @@
       ]
     },
     {
-      "step_id": "12",
+      "step_id": "15",
       "title": "Trigger CANCEL Processing (id_ver_fo=4)",
       "actions": [
         {
           "type": "sql",
-          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=5000, id_sts_trd='CANC', id_cpcty_trd='P', id_typ_trd_stars='B', buyer_commission=0.01, seller_commission=0.01, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration='', market_type='S1',pr_imnt_trd_trcy=113 WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=4"
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=5000, id_sts_trd='CANC', id_cpcty_trd='P', id_typ_trd_stars='S', buyer_commission=0.01, seller_commission=0.01, id_cpty_mpid='A', id_jpm_mpid='JPMS', product_indicator='CORP', subprod_type='CORP', ind_no_remuneration='', market_type='S1',pr_imnt_trd_trcy=113 WHERE stars_trade_id='Ag-3.4-NoRem-Aff-CA-Sec' AND id_ver_fo=4"
         },
         {
           "type": "commit"
@@ -205,7 +292,36 @@
       ]
     },
     {
-      "step_id": "12",
+      "step_id": "16",
+      "title": "Python log verification after Trigger CANCEL Processing (id_ver_fo=4)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check after Trigger CANCEL Processing (id_ver_fo=4): capture tag 12, 13, 22034, 22016 sent to FINRA"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "528"
+          ],
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "Ag-3.4-NoRem-Aff-CA-Sec",
+          "id_ver_fo": "4",
+          "use_fix_trade_report_id": true
+        }
+      ]
+    },
+    {
+      "step_id": "17",
       "title": "Stop trace_gateway and archive logs (StarsID suffix)",
       "actions": [
         {
