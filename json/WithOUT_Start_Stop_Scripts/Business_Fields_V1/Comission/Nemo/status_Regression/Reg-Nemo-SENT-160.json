@@ -1,0 +1,83 @@
+{
+  "testcase_id": "Reg-Nemo-SENT-160",
+  "description": "End-to-end Trace Gateway SENT Cases.",
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='Reg-Nemo-SENT-160'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT COUNT(*) AS cnt FROM trace_trades_athena WHERE stars_trade_id='Reg-Nemo-SENT-160'"
+        },
+        {
+          "type": "assert",
+          "column": "cnt",
+          "expected": 0
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='Reg-Nemo-SENT-160'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT COUNT(*) AS cnt FROM TRACE_DETAILS WHERE StarsReferenceID='Reg-Nemo-SENT-160'"
+        },
+        {
+          "type": "assert",
+          "column": "cnt",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Copy Response Delay FIX Simulator Config",
+      "actions": [
+        {
+          "type": "linux",
+          "command": "cp /home/wizcom/apps/jpm/Trace/trace_UAT/fix_simulator/backup/quickfixj-server.cfg_Sent_TestCases /home/wizcom/apps/jpm/Trace/trace_UAT/fix_simulator/quickfixj-server.cfg"
+        },
+        {
+          "type": "linux",
+          "command": "sleep 10",
+          "print": "Waiting after copying FIX Simulator config"
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Start FIX Simulator",
+      "actions": [
+        {
+          "type": "linux",
+          "command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/fix_simulator/start.sh",
+          "background": true
+        }
+      ]
+    }
+  ]
+}

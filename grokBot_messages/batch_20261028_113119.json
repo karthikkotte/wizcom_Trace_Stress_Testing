@@ -1,0 +1,33 @@
+{
+  "id": "e4cee2c5d38e48f6b29da5c76bcff71c",
+  "event": "handshake_all_inputs_processed",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-10-28T11:31:19",
+  "from": "Cursor TRACE master",
+  "needs_reply": false,
+  "message": "HANDSHAKE -- From Cursor -- Trace Stress Testing\nAll inputs are processed.\nJSON files: 18  passed=12  failed=6\nFiles: GEM-AMO-DNR-REQ-01.json, GEM-AMO-DNR-REQ-02.json, GEM-AMO-DNR-REQ-03.json, GEM-AMO-DNR-REQ-04.json, GEM-AMO-DNR-REQ-05.json, GEM-AMO-DNR-REQ-06.json, GEM-AMO-DNR-REQ-07.json, GEM-AMO-DNR-REQ-07_02.json, GEM-AMO-DNR-REQ-07_03.json, GEM-AMO-DNR-REQ-08.json, GEM-AMO-DNR-REQ-09.json, GEM-AMO-DNR-REQ-10.json, GEM-AMO-DNR-REQ-11.json, GEM-AMO-DNR-REQ-11_02.json, GEM-AMO-DNR-REQ-11_03.json, GEM-AMO-DNR-REQ-12.json, GEM-AMO-DNR-REQ-13.json, GEM-AMO-DNR-REQ-14.json\nDo not re-run tests.",
+  "files": [
+    "GEM-AMO-DNR-REQ-01.json",
+    "GEM-AMO-DNR-REQ-02.json",
+    "GEM-AMO-DNR-REQ-03.json",
+    "GEM-AMO-DNR-REQ-04.json",
+    "GEM-AMO-DNR-REQ-05.json",
+    "GEM-AMO-DNR-REQ-06.json",
+    "GEM-AMO-DNR-REQ-07.json",
+    "GEM-AMO-DNR-REQ-07_02.json",
+    "GEM-AMO-DNR-REQ-07_03.json",
+    "GEM-AMO-DNR-REQ-08.json",
+    "GEM-AMO-DNR-REQ-09.json",
+    "GEM-AMO-DNR-REQ-10.json",
+    "GEM-AMO-DNR-REQ-11.json",
+    "GEM-AMO-DNR-REQ-11_02.json",
+    "GEM-AMO-DNR-REQ-11_03.json",
+    "GEM-AMO-DNR-REQ-12.json",
+    "GEM-AMO-DNR-REQ-13.json",
+    "GEM-AMO-DNR-REQ-14.json"
+  ],
+  "json_passed_count": 12,
+  "json_failed_count": 6,
+  "json_total": 18
+}

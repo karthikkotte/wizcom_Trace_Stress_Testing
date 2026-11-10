@@ -1,0 +1,116 @@
+{
+  "testcase_id": "SP_DR_TC_05",
+  "description": "FINRA DR Securitized Products ENTRY TC5: subprod=CMO side=SELL CUSIP=12543PAB9 qty=89000 price=40.5",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "ollama": {
+    "model": "deepseek-r1:14b",
+    "base_url": "http://192.168.1.43:11434",
+    "timeout": 300,
+    "quickfixj_spec_path": "md_Files_LLM/Tag60_TransactTime.md",
+    "quickfixj_developer_spec_path": "md_Files_LLM/Tag60_TransactTime.md"
+  },
+  "analysis_log_dir": "logs/SP",
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "print": "\n\nStep 1: Cleaning existing data..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades WHERE stars_trade_id='SP_DR_TC_05'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='SP_DR_TC_05'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Insert NEW Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 2: Insert NEW Trade..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'SP_DR_TC_05','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Trigger NEW Processing",
+      "actions": [
+        {
+          "print": "\n\nStep 3: Trigger NEW Processing..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=null, id_sts_trd='NEW', id_firm=1, id_ofc=1, is_ecn='Y', id_jpm_mpid='JPMD', product_indicator='CMO', subprod_type='CMO', id_typ_trd_stars='S', id_cpcty_trd='P', id_cpty_mpid='BCAP', market_type='P1', ind_no_remuneration='', buyer_commission=0, seller_commission=0, dt_entr_trd='2026-04-15 00:00:00.0000000', tm_execution='14:30:45.1234567', ct_unt_scty_trd=89000, pr_imnt_trd_trcy=40.5, id_scty_jpm='12543PAB9', security_symbol='BAC3314428', id_spec_trade=NULL, rt_factor=null WHERE stars_trade_id='SP_DR_TC_05' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 12
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Validate id_ver_fo=1 → SENT (RT)",
+      "actions": [
+        {
+          "print": "\n\nStep 4: Validating SENT (RT) for id_ver_fo=1..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades WHERE stars_trade_id='SP_DR_TC_05' AND id_ver_fo=1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "RT"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    }
+  ]
+}

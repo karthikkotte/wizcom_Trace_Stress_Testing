@@ -1,0 +1,32 @@
+{
+  "id": "080db732c98242829863db8b42465c85",
+  "event": "handshake_activate",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-10-28T11:20:34",
+  "from": "Cursor TRACE master",
+  "needs_reply": true,
+  "message": "HANDSHAKE ACTIVATE -- Hi -- From Cursor -- Trace Stress Testing\nProcessing trades from input now (18 JSON file(s)).\nQueued: GEM-AMO-DNR-REQ-01.json, GEM-AMO-DNR-REQ-02.json, GEM-AMO-DNR-REQ-03.json, GEM-AMO-DNR-REQ-04.json, GEM-AMO-DNR-REQ-05.json, GEM-AMO-DNR-REQ-06.json, GEM-AMO-DNR-REQ-07.json, GEM-AMO-DNR-REQ-07_02.json, GEM-AMO-DNR-REQ-07_03.json, GEM-AMO-DNR-REQ-08.json, GEM-AMO-DNR-REQ-09.json, GEM-AMO-DNR-REQ-10.json, GEM-AMO-DNR-REQ-11.json, GEM-AMO-DNR-REQ-11_02.json, GEM-AMO-DNR-REQ-11_03.json, GEM-AMO-DNR-REQ-12.json, GEM-AMO-DNR-REQ-13.json, GEM-AMO-DNR-REQ-14.json\nFirst file: GEM-AMO-DNR-REQ-01.json\nStay active until all-inputs and testcases-completed handshakes.\nDo not re-run tests.",
+  "files": [
+    "GEM-AMO-DNR-REQ-01.json",
+    "GEM-AMO-DNR-REQ-02.json",
+    "GEM-AMO-DNR-REQ-03.json",
+    "GEM-AMO-DNR-REQ-04.json",
+    "GEM-AMO-DNR-REQ-05.json",
+    "GEM-AMO-DNR-REQ-06.json",
+    "GEM-AMO-DNR-REQ-07.json",
+    "GEM-AMO-DNR-REQ-07_02.json",
+    "GEM-AMO-DNR-REQ-07_03.json",
+    "GEM-AMO-DNR-REQ-08.json",
+    "GEM-AMO-DNR-REQ-09.json",
+    "GEM-AMO-DNR-REQ-10.json",
+    "GEM-AMO-DNR-REQ-11.json",
+    "GEM-AMO-DNR-REQ-11_02.json",
+    "GEM-AMO-DNR-REQ-11_03.json",
+    "GEM-AMO-DNR-REQ-12.json",
+    "GEM-AMO-DNR-REQ-13.json",
+    "GEM-AMO-DNR-REQ-14.json"
+  ],
+  "first_file": "GEM-AMO-DNR-REQ-01.json",
+  "queue_len": 18
+}

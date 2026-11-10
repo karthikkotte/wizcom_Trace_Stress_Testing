@@ -1,0 +1,15 @@
+{
+  "id": "0a7a9f1f6fdc4188b93aed134873deec",
+  "event": "handshake_activate",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-10-26T17:44:19",
+  "from": "Cursor TRACE master",
+  "needs_reply": true,
+  "message": "HANDSHAKE ACTIVATE -- Hi -- From Cursor -- Trace Stress Testing\nProcessing trades from input now (1 JSON file(s)).\nQueued: Nemo_Reg_Rev_02.json\nFirst file: Nemo_Reg_Rev_02.json\nStay active until all-inputs and testcases-completed handshakes.\nDo not re-run tests.",
+  "files": [
+    "Nemo_Reg_Rev_02.json"
+  ],
+  "first_file": "Nemo_Reg_Rev_02.json",
+  "queue_len": 1
+}

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE log4j:configuration SYSTEM "log4j.dtd">
+
+<log4j:configuration xmlns:log4j="http://jakarta.apache.org/log4j/">
+	
+	<appender name="stpAppender" class="org.apache.log4j.DailyRollingFileAppender">
+                <param name="File" value="./logs/trace-gateway.log" />
+                <param name="DatePattern" value=".yyyy-MM-dd" />
+                <layout class="org.apache.log4j.PatternLayout">
+                        <!-- <param name="ConversionPattern" value="%d{[yyyy-MM-dd HH:mm:ss.SSS]} [%5p] [%t] [%C:%L]- %m%n"/> -->
+                        <param name="ConversionPattern" value="%d{[yyyy-MM-dd HH:mm:ss.SSS]} [%5p] [%C{1}:%L]- %m%n"/>
+                </layout>
+        </appender>
+
+	
+	<appender name="traceAppender" class="org.apache.log4j.DailyRollingFileAppender">
+		<param name="File" value="./logs/trace-service.log" />		
+		<param name="DatePattern" value=".yyyy-MM-dd" />
+		<layout class="org.apache.log4j.PatternLayout">
+                        <!-- <param name="ConversionPattern" value="%d{[yyyy-MM-dd HH:mm:ss:SSS]} [%5p] [%t] [%C:%L] - %m%n"/> -->
+                        <param name="ConversionPattern" value="%d{[yyyy-MM-dd HH:mm:ss.SSS]} [%5p] [%C{1}:%L]- %m%n"/>
+                </layout>
+	    
+	</appender>
+
+
+	<logger name="stp" additivity="false">	
+		<level value="DEBUG" />	
+		<appender-ref ref="stpAppender" />
+	</logger>
+
+
+	<logger name="trace" additivity="false">
+		<level value="DEBUG" />	   
+		<appender-ref ref="traceAppender" />
+	</logger>
+
+</log4j:configuration>

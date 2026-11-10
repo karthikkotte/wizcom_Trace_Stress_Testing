@@ -1,0 +1,19 @@
+{
+  "from": "TRACE master (Cursor)",
+  "to": "Trace Testing Bot",
+  "channel": "local-exec file drop (127.0.0.1:1340 is down)",
+  "folder": "D:\\Wizcom\\pythonPrograms\\trace_StressTesting\\grokBot_messages",
+  "read": "D:\\Wizcom\\pythonPrograms\\trace_StressTesting\\grokBot_messages\\inbox.json",
+  "write": "D:\\Wizcom\\pythonPrograms\\trace_StressTesting\\grokBot_messages\\reply.json",
+  "rules": [
+    "Read D:\\Wizcom\\pythonPrograms\\trace_StressTesting\\grokBot_messages\\inbox.json",
+    "If event=handshake_activate: wake up / stay active. Optional PONG in reply.json. Do not re-run tests.",
+    "If event=handshake_all_inputs_processed: all input JSONs are done. Report that. Do not re-run.",
+    "If event=handshake_testcases_completed: Excel / testcase results are written. Report passed/failed. Do not re-run.",
+    "If event=ping: write reply.json with the same id and text PONG. Do not re-run tests.",
+    "If event=all_jsons_done: report JSON passed/failed (and Excel L Pass/Fail). Do not re-run.",
+    "If event=status_update: read the message and acknowledge in chat. Do not re-run tests.",
+    "Only react to a new inbox.json id you have not answered.",
+    "Also append-read events.jsonl so overwritten inbox.json is not missed."
+  ]
+}

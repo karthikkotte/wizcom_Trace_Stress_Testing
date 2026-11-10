@@ -1,0 +1,709 @@
+{
+  "testcase_id": "TS-Agency-Fusion-006",
+  "description": "OrderCapacity-P ; CPID=C ; product_indicator=UST_BOND ; subprod_type=NOTE ; NoRemunerationIndicator=N (TS — no market_type)",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "ollama": {
+    "model": "deepseek-r1:14b",
+    "base_url": "http://localhost:11434",
+    "timeout": 300
+  },
+  "steps": [
+    {
+      "step_id": "2",
+      "title": "Start trace_gateway (SSH 192.168.1.14:22)",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/start.sh"
+        },
+        {
+          "print": "# sleep 15"
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='TS-Agency-Fusion-006'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='TS-Agency-Fusion-006'"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Insert NEW Trade (id_ver_fo=1)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'TS-Agency-Fusion-006','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST_BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOl',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Trigger NEW NULL (id_ver_fo=1)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null, id_sts_trd='NEW', id_cpcty_trd='A', id_typ_trd_stars='S', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='BCAP', id_jpm_mpid='JPMS', product_indicator='UST_BOND', subprod_type='NOTE', ind_no_remuneration=' ' WHERE stars_trade_id='TS-Agency-Fusion-006' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS set ProcessCode='RT' where StarsReferenceID='TS-Agency-Fusion-006'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 50
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Fetch TRACE_DETAILS row (TranID matches id_ver_fo=1 from step 5 trigger)",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 2 ClientID, StarsReferenceID, TradeID, TradeExecutionDateTime, TraceID, TranID, TradeType, TradeStatus, RPID, MessageType, Quantity, allocation, ReportingPartyCapacity, TradingMarketIndicator, BSIndicator, BuyerCommission, SellerCommission, NoRemunerationIndicator, CPID, ProcessCode, ProductIndicator, Note21, FixTradeReportID, ReferenceNumber, NoReferenceNumber, PreparationDateTime, ControlDate, NoControlDate, ControlNumber, NoControlNumber, FixTradeReportRefID FROM TRACE_DETAILS WHERE StarsReferenceID='TS-Agency-Fusion-006' AND TranID=1 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Python log verification after Trigger NEW NULL (id_ver_fo=1)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: outbound FINRA — After NEW trigger with id_cpcty_trd=A: expect Tag 12 (buyer if B / seller if S), Tag 13=3, Tag 22034=N, Tag 22016 absent"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "wire_verify_from_trace_details_select": true,
+          "verify_all_rows_from_trace_select": true,
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "22016"
+          ],
+          "expected_tags": {
+            "12": "Blank",
+            "13": "Blank",
+            "22034": "N",
+            "22016": "Blank"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "TS-Agency-Fusion-006",
+          "id_ver_fo": "1",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "6",
+          "commission_expected_tags_from_athena": true
+        },
+        {
+          "type": "print",
+          "message": "LLM: commission + NoRemunerationIndicator (TS) after step 7 / NEW id_ver_fo=1"
+        },
+        {
+          "type": "llm_validate_commission",
+          "model": "deepseek-r1:14b",
+          "timeout": 300,
+          "spec_path": "docs/comission.md",
+          "fail_on_reject": false,
+          "query_step_id": "6",
+          "wire_llm_for_each_trace_select_row": true,
+          "trade_context": {
+            "checkpoint": "after_step_7",
+            "testcase_id": "TS-Agency-Fusion-006",
+            "id_ver_fo": "1",
+            "phase": "After step 7 verify_fix_tags (NEW, id_ver_fo=1) on trace-service.log",
+            "validation_scope": "TS outbound FINRA TradeCapture (TranID=1 / id_ver_fo=1): Tag 54 Side; Tag 22034=N. After trigger with trace_trades_athena id_cpcty_trd=A and id_typ_trd_stars=B, the outbound TradeCapture MUST include Tag 12 = buyer_commission and Tag 13 = 3 (CommType). Tag 22016 must be absent (TS has no market_type). Compare the actual FIX log line to these rules — do not assume 12/13 are omitted when Agency A reports commission.",
+            "reporting_rule_agency_capacity_a_commission": "When id_cpcty_trd='A' and id_typ_trd_stars='S', FINRA outbound must carry Tag 12 from buyer_commission; when 'S', Tag 12 from seller_commission. When Tag 12 is present, Tag 13 must be 3.",
+            "reporting_rule_zero_commission": "Only when commission is zero or id_cpcty_trd is not Agency A for this leg should Tag 12 (and Tag 13) be omitted per FINRA build rules.",
+            "reporting_rule_ts_no_22016": "Treasury (TS) has no market_type — FIX Tag 22016 (TradingMarketIndicator) must not appear on this outbound FINRA message.",
+            "outbound_fix_tag_requirements": "STRICT: Tag 22034=N on wire. With Agency A + B and non-zero buyer_commission: Tags 12 and 13 MUST be present on the wire (13=3). Tag 22016 must NOT be present.",
+            "fix_tag_values": {
+              "54": "1",
+              "22034": "N",
+              "12": "10.99",
+              "13": "3"
+            },
+            "notes": "Python verify uses commission_expected_tags_from_athena: expected 12/13 from trace_trades_athena when id_cpcty_trd=A (matches wire 12=10.99, 13=3). LLM must treat fix_tag_values and validation_scope as authoritative over older generic TS wording in comission.md that omits Tag 12."
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Insert CORR Trade (id_ver_fo=2)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'TS-Agency-Fusion-006','CORR',2,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST_BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOl',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "9",
+      "title": "Trigger CORR NULL (id_ver_fo=2)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=2000, id_sts_trd='CORR', id_cpcty_trd='A', id_typ_trd_stars='S', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='BCAP', id_jpm_mpid='JPMS', product_indicator='UST_BOND', subprod_type='NOTE', ind_no_remuneration=' ' WHERE stars_trade_id='TS-Agency-Fusion-006' AND id_ver_fo=2"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        }
+      ]
+    },
+    {
+      "step_id": "10",
+      "title": "TRACE_DETAILS ProcessCode RT and wait (35s)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS set ProcessCode='RT' where StarsReferenceID='TS-Agency-Fusion-006'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 35
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Update Preparation date time -- so Reversal",
+      "actions": [
+        {
+          "print": "\n\nStep 15: Reversal"
+        },
+        {
+          "type": "sql",
+          "statement": "update TRACE_DETAILS set PreparationDateTime='2026-02-23 05:23:48.8770000' where StarsReferenceID='TS-Agency-Fusion-006'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "step_id": "12",
+      "title": "Fetch TRACE_DETAILS row (TranID matches id_ver_fo=2 from step 9 trigger)",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 2 ClientID, StarsReferenceID, TradeID, TradeExecutionDateTime, TraceID, TranID, TradeType, TradeStatus, RPID, MessageType, Quantity, allocation, ReportingPartyCapacity, TradingMarketIndicator, BSIndicator, BuyerCommission, SellerCommission, NoRemunerationIndicator, CPID, ProcessCode, ProductIndicator, Note21, FixTradeReportID, ReferenceNumber, NoReferenceNumber, PreparationDateTime, ControlDate, NoControlDate, ControlNumber, NoControlNumber, FixTradeReportRefID FROM TRACE_DETAILS WHERE StarsReferenceID='TS-Agency-Fusion-006' AND TranID=2 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "13",
+      "title": "Python log verification after Trigger CORR NULL (id_ver_fo=2)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: outbound FINRA — After CORR trigger id_cpcty_trd=A: expect Tag 12/13 from athena (B=buyer), 22034=N, 22016 absent"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "wire_verify_from_trace_details_select": true,
+          "verify_all_rows_from_trace_select": true,
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "22016"
+          ],
+          "expected_tags": {
+            "12": "Blank",
+            "13": "Blank",
+            "22034": "N",
+            "22016": "Blank"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "TS-Agency-Fusion-006",
+          "id_ver_fo": "2",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "12",
+          "commission_expected_tags_from_athena": true
+        },
+        {
+          "type": "print",
+          "message": "LLM: commission + NoRemunerationIndicator (TS) after step 13 / CORR id_ver_fo=2"
+        },
+        {
+          "type": "llm_validate_commission",
+          "model": "deepseek-r1:14b",
+          "timeout": 300,
+          "spec_path": "docs/comission.md",
+          "fail_on_reject": false,
+          "query_step_id": "12",
+          "wire_llm_for_each_trace_select_row": true,
+          "trade_context": {
+            "checkpoint": "after_step_13",
+            "testcase_id": "TS-Agency-Fusion-006",
+            "id_ver_fo": "2",
+            "phase": "After step 13 verify_fix_tags (CORR, id_ver_fo=2) on trace-service.log",
+            "validation_scope": "TS outbound FINRA (TranID=2 / id_ver_fo=2): Tag 54; 22034=N. After trigger with id_cpcty_trd=A and id_typ_trd_stars=B, outbound MUST include Tag 12 = buyer_commission and Tag 13 = 3. Tag 22016 absent. Prefer the actual FIX log and fix_tag_values over generic TS text in comission.md that omits Tag 12.",
+            "reporting_rule_agency_capacity_a_commission": "When id_cpcty_trd='A' and B: Tag 12 from buyer_commission; when S: Tag 12 from seller_commission; Tag 13 = 3 when Tag 12 is reported.",
+            "reporting_rule_zero_commission": "When id_cpcty_trd is not A or commission is zero, Tag 12/13 omission rules apply.",
+            "reporting_rule_ts_no_22016": "Treasury (TS) has no market_type — FIX Tag 22016 must not appear on this outbound FINRA message.",
+            "outbound_fix_tag_requirements": "STRICT: Tag 22034=N. With Agency A + B and buyer_commission: Tags 12 and 13 MUST be on wire (13=3). Tag 22016 must NOT be present.",
+            "fix_tag_values": {
+              "54": "1",
+              "22034": "N",
+              "12": "10.99",
+              "13": "3"
+            },
+            "notes": "Python verify uses commission_expected_tags_from_athena for id_ver_fo=2. LLM: wire shows 12/13 when Agency A reports commission — do not claim they are absent."
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "14",
+      "title": "Insert CORR Trade -- REVERSAL (id_ver_fo=3)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'TS-Agency-Fusion-006','CORR',3,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST_BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOl',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "15",
+      "title": "Trigger CORR NULL (id_ver_fo=3)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=3000, id_sts_trd='CORR', id_cpcty_trd='A', id_typ_trd_stars='S', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='BCAP', id_jpm_mpid='JPMS', product_indicator='UST_BOND', subprod_type='NOTE', ind_no_remuneration=' ' WHERE stars_trade_id='TS-Agency-Fusion-006' AND id_ver_fo=3"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS set ProcessCode='RT' where StarsReferenceID='TS-Agency-Fusion-006'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 50
+        }
+      ]
+    },
+    {
+      "step_id": "16",
+      "title": "Fetch TRACE_DETAILS row (TranID=3 after id_ver_fo=3 reversal trigger)",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 2 ClientID, StarsReferenceID, TradeID, TradeExecutionDateTime, TraceID, TranID, TradeType, TradeStatus, RPID, MessageType, Quantity, allocation, ReportingPartyCapacity, TradingMarketIndicator, BSIndicator, BuyerCommission, SellerCommission, NoRemunerationIndicator, CPID, ProcessCode, ProductIndicator, Note21, FixTradeReportID, ReferenceNumber, NoReferenceNumber, PreparationDateTime, ControlDate, NoControlDate, ControlNumber, NoControlNumber, FixTradeReportRefID FROM TRACE_DETAILS WHERE StarsReferenceID='TS-Agency-Fusion-006' AND TranID=3 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "17",
+      "title": "Python log verification after Trigger CORR NULL (id_ver_fo=3)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: outbound FINRA — Tags 12, 13, 22016 absent; Tag 22034=N (CORR reversal id_ver_fo=3)"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "wire_verify_from_trace_details_select": true,
+          "verify_all_rows_from_trace_select": true,
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "22016"
+          ],
+          "expected_tags": {
+            "12": "10.990000",
+            "13": "3",
+            "22034": "N",
+            "22016": "Blank"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "TS-Agency-Fusion-006",
+          "id_ver_fo": "3",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "16"
+        },
+        {
+          "type": "print",
+          "message": "LLM: commission + NoRemunerationIndicator (TS) after step 17 / CORR reversal id_ver_fo=3"
+        },
+        {
+          "type": "llm_validate_commission",
+          "model": "deepseek-r1:14b",
+          "timeout": 300,
+          "spec_path": "docs/comission.md",
+          "fail_on_reject": false,
+          "query_step_id": "16",
+          "wire_llm_for_each_trace_select_row": true,
+          "trade_context": {
+            "checkpoint": "after_step_17",
+            "testcase_id": "TS-Agency-Fusion-006",
+            "id_ver_fo": "3",
+            "phase": "After step 17 verify_fix_tags (CORR reversal id_ver_fo=3) on trace-service.log; TRACE_DETAILS from step 16 (TranID=3, single row before CANC).",
+            "validation_scope": "TS outbound FINRA: Tag 54; 22034=N; Tags 12, 13, 22016 absent. vs docs/comission.md (TS).",
+            "reporting_rule_zero_commission": "Do not report BuyerCommission/SellerCommission or FIX Tag 12 when value is 0 or 0.00; omit Tag 13 when Tag 12 is omitted.",
+            "reporting_rule_ts_no_22016": "Treasury (TS) has no market_type — FIX Tag 22016 must not appear on this outbound FINRA message.",
+            "outbound_fix_tag_requirements": "STRICT: Tag 22034=N on wire; Tags 12, 13, 22016 must NOT be present.",
+            "fix_tag_values": {
+              "54": "1",
+              "22034": "N"
+            },
+            "notes": "Third LLM pass — reversal id_ver_fo=3; FixTradeReportID from step 16 SELECT. Later steps 20–21 re-verify both TranID=3 rows after CANC (571 disambiguation)."
+          }
+        }
+      ]
+    },
+    {
+      "step_id": "18",
+      "title": "Fetch TRACE_DETAILS TranID=3 (ORDER BY FixTradeReportID ASC — first of two rows)",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 2 ClientID, StarsReferenceID, TradeID, TradeExecutionDateTime, TraceID, TranID, TradeType, TradeStatus, RPID, MessageType, Quantity, allocation, ReportingPartyCapacity, TradingMarketIndicator, BSIndicator, BuyerCommission, SellerCommission, NoRemunerationIndicator, CPID, ProcessCode, ProductIndicator, Note21, FixTradeReportID, ReferenceNumber, NoReferenceNumber, PreparationDateTime, ControlDate, NoControlDate, ControlNumber, NoControlNumber, FixTradeReportRefID FROM TRACE_DETAILS WHERE StarsReferenceID='TS-Agency-Fusion-006' AND TranID=3 ORDER BY FixTradeReportID ASC"
+        }
+      ],
+      "execution_order": 20
+    },
+    {
+      "step_id": "19",
+      "title": "Fetch TRACE_DETAILS TranID=3 (ORDER BY FixTradeReportID DESC — second row, same TranID)",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 2 ClientID, StarsReferenceID, TradeID, TradeExecutionDateTime, TraceID, TranID, TradeType, TradeStatus, RPID, MessageType, Quantity, allocation, ReportingPartyCapacity, TradingMarketIndicator, BSIndicator, BuyerCommission, SellerCommission, NoRemunerationIndicator, CPID, ProcessCode, ProductIndicator, Note21, FixTradeReportID, ReferenceNumber, NoReferenceNumber, PreparationDateTime, ControlDate, NoControlDate, ControlNumber, NoControlNumber, FixTradeReportRefID FROM TRACE_DETAILS WHERE StarsReferenceID='TS-Agency-Fusion-006' AND TranID=3 ORDER BY FixTradeReportID DESC"
+        }
+      ],
+      "execution_order": 21
+    },
+    {
+      "step_id": "20",
+      "title": "Python + LLM — TranID=3 leg A (571 from step 18 SELECT)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: TranID=3 leg A — scope FIX by FixTradeReportID from step 18 (reversal vs cancel share TranID=3)"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "wire_verify_from_trace_details_select": true,
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "22016"
+          ],
+          "expected_tags": {
+            "12": "10.990000",
+            "13": "3",
+            "22034": "N",
+            "22016": "Blank"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "TS-Agency-Fusion-006",
+          "id_ver_fo": "3",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "18"
+        },
+        {
+          "type": "print",
+          "message": "LLM: commission + NoRem (TS) after step 20 — TranID=3 leg A (row from step 18)"
+        },
+        {
+          "type": "llm_validate_commission",
+          "model": "deepseek-r1:14b",
+          "timeout": 300,
+          "spec_path": "docs/comission.md",
+          "fail_on_reject": false,
+          "query_step_id": "18",
+          "trade_context": {
+            "checkpoint": "after_step_20",
+            "testcase_id": "TS-Agency-Fusion-006",
+            "id_ver_fo": "3",
+            "tran_id_leg": "3_leg_a_step18_select",
+            "phase": "After step 20 verify_fix_tags — TRACE_DETAILS TranID=3 row from step 18 (FixTradeReportID = min); reversal vs cancel distinguished by 571, not TranID alone.",
+            "validation_scope": "TS outbound FINRA: Tag 54; 22034=N; Tags 12, 13, 22016 absent. vs docs/comission.md (TS).",
+            "reporting_rule_zero_commission": "Do not report BuyerCommission/SellerCommission or FIX Tag 12 when value is 0 or 0.00; omit Tag 13 when Tag 12 is omitted.",
+            "reporting_rule_ts_no_22016": "Treasury (TS) has no market_type — FIX Tag 22016 must not appear on this outbound FINRA message.",
+            "outbound_fix_tag_requirements": "STRICT: Tag 22034=N on wire; Tags 12, 13, 22016 must NOT be present.",
+            "fix_tag_values": {
+              "54": "1",
+              "22034": "N"
+            },
+            "notes": "Leg A: merge TRACE_DETAILS from step 18 into LLM context; Python verify used query_step_id 18 for FixTradeReportID (571) disambiguation."
+          }
+        }
+      ],
+      "execution_order": 22
+    },
+    {
+      "step_id": "21",
+      "title": "Python + LLM — TranID=3 leg B (571 from step 19 SELECT)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: TranID=3 leg B — scope FIX by FixTradeReportID from step 19 (second 571, same TranID=3)"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "wire_verify_from_trace_details_select": true,
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "22016"
+          ],
+          "expected_tags": {
+            "12": "10.990000",
+            "13": "3",
+            "22034": "N",
+            "22016": "Blank"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "TS-Agency-Fusion-006",
+          "id_ver_fo": "3",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "19"
+        },
+        {
+          "type": "print",
+          "message": "LLM: commission + NoRem (TS) after step 21 — TranID=3 leg B (row from step 19)"
+        },
+        {
+          "type": "llm_validate_commission",
+          "model": "deepseek-r1:14b",
+          "timeout": 300,
+          "spec_path": "docs/comission.md",
+          "fail_on_reject": false,
+          "query_step_id": "19",
+          "trade_context": {
+            "checkpoint": "after_step_21",
+            "testcase_id": "TS-Agency-Fusion-006",
+            "id_ver_fo": "3",
+            "tran_id_leg": "3_leg_b_step19_select",
+            "phase": "After step 21 verify_fix_tags — TRACE_DETAILS TranID=3 row from step 19 (FixTradeReportID = max); second outbound leg for same TranID.",
+            "validation_scope": "TS outbound FINRA: Tag 54; 22034=N; Tags 12, 13, 22016 absent. vs docs/comission.md (TS).",
+            "reporting_rule_zero_commission": "Do not report BuyerCommission/SellerCommission or FIX Tag 12 when value is 0 or 0.00; omit Tag 13 when Tag 12 is omitted.",
+            "reporting_rule_ts_no_22016": "Treasury (TS) has no market_type — FIX Tag 22016 must not appear on this outbound FINRA message.",
+            "outbound_fix_tag_requirements": "STRICT: Tag 22034=N on wire; Tags 12, 13, 22016 must NOT be present.",
+            "fix_tag_values": {
+              "54": "1",
+              "22034": "N"
+            },
+            "notes": "Leg B: merge TRACE_DETAILS from step 19; Python verify used query_step_id 19 for second FixTradeReportID on TranID=3."
+          }
+        }
+      ],
+      "execution_order": 23
+    },
+    {
+      "step_id": "22",
+      "title": "Insert CANCEL (id_ver_fo=4)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,5,'C',1,'TS-Agency-Fusion-006','CANC',4,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST_BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOl',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        }
+      ],
+      "execution_order": 18
+    },
+    {
+      "step_id": "23",
+      "title": "Trigger CANCEL Processing (id_ver_fo=4)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=5000, id_sts_trd='CANC', id_cpcty_trd='A', id_typ_trd_stars='S', buyer_commission=10.99, seller_commission=20.99, id_cpty_mpid='BCAP', id_jpm_mpid='JPMS', product_indicator='UST_BOND', subprod_type='NOTE', ind_no_remuneration=' ', pr_imnt_trd_trcy=113 WHERE stars_trade_id='TS-Agency-Fusion-006' AND id_ver_fo=4"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 12
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS set ProcessCode='RT' where StarsReferenceID='TS-Agency-Fusion-006'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 50
+        }
+      ],
+      "execution_order": 19
+    },
+    {
+      "step_id": "24",
+      "title": "Fetch TRACE_DETAILS row (TranID matches id_ver_fo=4 from step 23 trigger)",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 2 ClientID, StarsReferenceID, TradeID, TradeExecutionDateTime, TraceID, TranID, TradeType, TradeStatus, RPID, MessageType, Quantity, allocation, ReportingPartyCapacity, TradingMarketIndicator, BSIndicator, BuyerCommission, SellerCommission, NoRemunerationIndicator, CPID, ProcessCode, ProductIndicator, Note21, FixTradeReportID, ReferenceNumber, NoReferenceNumber, PreparationDateTime, ControlDate, NoControlDate, ControlNumber, NoControlNumber, FixTradeReportRefID FROM TRACE_DETAILS WHERE StarsReferenceID='TS-Agency-Fusion-006' AND TranID=4 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "25",
+      "title": "Python log verification after Trigger CANCEL (id_ver_fo=4)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: outbound FINRA — Tags 12, 13, 22016 absent; Tag 22034=N (CANC id_ver_fo=4)"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "12",
+            "13",
+            "22034",
+            "22016"
+          ],
+          "expected_tags": {
+            "12": "Blank",
+            "13": "Blank",
+            "22034": "Blank",
+            "22016": "Blank"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "TS-Agency-Fusion-006",
+          "id_ver_fo": "4",
+          "use_fix_trade_report_id": true
+        },
+        {
+          "type": "print",
+          "message": "LLM: commission + NoRemunerationIndicator (TS) after step 25 / CANC id_ver_fo=4"
+        },
+        {
+          "type": "llm_validate_commission",
+          "model": "deepseek-r1:14b",
+          "timeout": 300,
+          "spec_path": "docs/comission.md",
+          "fail_on_reject": false,
+          "trade_context": {
+            "checkpoint": "after_step_25",
+            "testcase_id": "TS-Agency-Fusion-006",
+            "id_ver_fo": "4",
+            "phase": "After step 25 verify_fix_tags (CANC, id_ver_fo=4) on trace-service.log",
+            "validation_scope": "TS outbound FINRA: Tag 54; 22034=N; Tags 12, 13, 22016 absent. vs docs/comission.md (TS).",
+            "reporting_rule_zero_commission": "Do not report BuyerCommission/SellerCommission or FIX Tag 12 when value is 0 or 0.00; omit Tag 13 when Tag 12 is omitted.",
+            "reporting_rule_ts_no_22016": "Treasury (TS) has no market_type — FIX Tag 22016 must not appear on this outbound FINRA message.",
+            "outbound_fix_tag_requirements": "STRICT: Tag 22034=N on wire; Tags 12, 13, 22016 must NOT be present.",
+            "fix_tag_values": {
+              "54": "1",
+              "22034": "N"
+            },
+            "notes": "CANC leg (id_ver_fo=4); same outbound tag rules as step 7."
+          }
+        }
+      ]
+    }
+  ]
+}

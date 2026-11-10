@@ -1,0 +1,18 @@
+# Keep build context lean — but NEVER exclude json/ or input/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+.git/
+.cursor/
+backup/
+logs/
+docs/
+md_Files_LLM/
+tools/
+*.md
+_watch.py
+_tmp_*.sql
+input_Message.txt
+RealTime_Trade - Copy.json

@@ -1,0 +1,748 @@
+<!--
+**********************************************************************************************************************
+*	Title		: TraceServiceConfig.xml
+*	Copyright	: Copyright (c) 2008 Wizcom Corporation
+*	Company		: Wizcom Corporation , U.S.A
+*
+*	Modification History :
+*	Date 		:   Jan 10, 2015
+*	Author		:   Vamshidhar Rao Hazari
+*	Description :   Configuration file for Trace service Configurations.
+*
+**********************************************************************************************************************
+ -->
+<ServiceConfigs>
+<!--
+     The following list describes the each tag :
+
+***********************************************************************************************************************
+*  ServiceType:                  -Required.
+*                                -This field identifies the service type.
+*                                -Using this tag STP_Gateway identify's the service type.
+*
+*  BusinessModuleClass:          -Required and it is always True.
+*                                -This tag consists of BusinessModuleClass name.
+* 
+*  TransformationModuleClass:    -Required and it is always True.
+*                                -This tag consists of TransformationModuleClass name.
+*
+*  DatabaseModuleClass:          -Required and it is always True.
+*                                -This tag consists of DatabaseModuleClass name.
+*
+**********************************************************************************************************************
+
+-->
+	<ServiceType>TRACE</ServiceType> 
+ 	<BusinessModuleClass enrichmentRequired="true">com.wizcom.stp.trace.c10d.business.TraceBusiness</BusinessModuleClass>	
+        <TransformationModuleClass transformationRequired="true">com.wizcom.stp.trace.c10d.transformation.TraceTransformation</TransformationModuleClass> 
+	<DatabaseModuleClass databaseRequired="true">com.wizcom.stp.trace.c10d.database.TraceDataSource</DatabaseModuleClass> 
+  	<ProcessPendingMessages>true</ProcessPendingMessages> 
+	
+<!--
+    The following section describes about ClientDetails:
+
+**********************************************************************************************************************
+*
+*  ClientDetails:       -Required.
+*                       -This is used to specify the client details.
+*  
+*  Client  activate:    -Required.
+*                       -It's value must be true.
+*
+*  ClientID:            -Required.
+*                       -This is used to specify the ClientID.
+*
+*  ResponseRequired:    -Required.
+*                       -It's value must be either true/false.
+*
+*  MailRequired:        -Required.
+*                       -It's value must be either true/false.
+*                       -If client wants mails then this tag value must be true.
+*
+*  MailingList:         -Required.
+*                       -If mail required tag value as true then mailing list must be configured with mail id's.
+*                       -Mail ID's must be seperated with pipe(|) seperated symbol.
+*                         Ex:- abc@xyz.com|cde@xyz.com
+*
+**********************************************************************************************************************
+
+-->
+
+
+	<DatabaseConnections>
+     	        	<!--  <ApplicationName>Trace Gateway</ApplicationName> Optional Tag. If Tag not found or empty, it will take Service Name as Default-->
+                     
+		    <Connection activate="false">
+                        <ConnectionName>TRACE-DB-Connection</ConnectionName>
+                        <ApplicationName>Trace Gateway</ApplicationName>
+                        <ConnectionType>urlType</ConnectionType>
+
+                      <DatabaseName>trace_fix</DatabaseName>
+                      <ConnectionURL>jdbc:sqlserver://192.168.1.66:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false;statementPoolingCacheSize=10;disableStatementPooling=false;enablePrepareOnFirstPreparedStatementCall=true</ConnectionURL>
+                      <DriverName>com.microsoft.sqlserver.jdbc.SQLServerDriver</DriverName>
+                      <UserName>wizcom</UserName>
+                      <Password>Wizcom@12345</Password>
+                      <MaxConnectionRetries>3</MaxConnectionRetries>
+                      <QueryTimeoutInSecs>30</QueryTimeoutInSecs>
+                      <MinimumPoolSize>4</MinimumPoolSize>
+                      <MaximumPoolSize>5</MaximumPoolSize>
+                      <ConnectionTimeOut>30</ConnectionTimeOut>
+                      <EmailFrequency4DBReConnection>2</EmailFrequency4DBReConnection> <!-- Number of minutes to wait for before sending next email in case of db-reconnection attempts -->
+
+                    </Connection>
+                           
+		    <Connection activate="true">
+                        <ConnectionName>TRACE-DB-Connection</ConnectionName>
+                        <ApplicationName>Trace Gateway</ApplicationName>
+                        <ConnectionType>urlType</ConnectionType>
+
+                      <DatabaseName>trace_fix</DatabaseName>
+                      <ConnectionURL>jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false;statementPoolingCacheSize=10;disableStatementPooling=false;enablePrepareOnFirstPreparedStatementCall=true</ConnectionURL>
+                      <DriverName>com.microsoft.sqlserver.jdbc.SQLServerDriver</DriverName>
+                      <UserName>sa</UserName>
+                      <Password>System@123</Password>
+                      <MaxConnectionRetries>3</MaxConnectionRetries>
+                      <QueryTimeoutInSecs>30</QueryTimeoutInSecs>
+                      <MinimumPoolSize>3</MinimumPoolSize>
+                      <MaximumPoolSize>5</MaximumPoolSize>
+                      <ConnectionTimeOut>30</ConnectionTimeOut>
+                      <EmailFrequency4DBReConnection>2</EmailFrequency4DBReConnection> <!-- Number of minutes to wait for before sending next email in case of db-reconnection attempts -->
+
+                    </Connection>
+              
+
+
+
+	</DatabaseConnections>
+
+
+	<ClientDetails>
+		<Client activate="true">
+			<ClientID>NEMO-SP</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+			<BranchOffice>NEMO-TRD</BranchOffice>
+			<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID>JPMS</DefaultRPID>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+		<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.nemo.NemoTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+		
+		<Client activate="true">
+			<ClientID>NEMO-MUNI</ClientID>
+			<ResponseRequired>false</ResponseRequired>
+			<MailRequired>false</MailRequired>
+			<MailingList>wizcom@localhost</MailingList>
+			<RequestHandlerClass>com.wizcom.stp.trace.c10d.client.nemomuni.NemoMuniRequestHandler</RequestHandlerClass>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.nemomuni.MuniTradeValidator</TradeValidatorClass>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+
+		 <Client activate="true">
+                        <ClientID>ATHENA-MUNI</ClientID>
+                        <ResponseRequired>false</ResponseRequired>
+                        <MailRequired>false</MailRequired>
+                        <MailingList>wizcom@localhost</MailingList>
+                        <RequestHandlerClass>com.wizcom.stp.trace.c10d.client.nemomuni.NemoMuniRequestHandler</RequestHandlerClass>
+                        <TradeValidatorClass>com.wizcom.stp.trace.c10d.client.nemomuni.MuniTradeValidator</TradeValidatorClass>
+			<!--<ProcessDirectModify>TRUE</ProcessDirectModify>-->
+		</Client>
+
+		
+		<Client activate="true">
+			<ClientID>ATHENA-GEM</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+			<BranchOffice>ATHE-TRD</BranchOffice>
+				<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID>JPMS</DefaultRPID>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>symbol|cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>  
+            <!-- <EconomicFields>cpid,tradeModifier4,quantity,bsIndicator,price,settlementDate,tradeExecutionDateTime</EconomicFields>  -->
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+ 			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+ 			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+				
+		<Client activate="true">
+			<ClientID>RATES-TSY</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+	        	<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID>JPMS</DefaultRPID>
+			<BranchOffice>RATES</BranchOffice>
+            <CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<IGRCodesListForEmailAlert>IGR1</IGRCodesListForEmailAlert>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<RequestHandlerClass>com.wizcom.stp.trace.c10d.client.rates.RatesRequestHandler</RequestHandlerClass>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.rates.RatesTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>	
+
+		<Client activate="true">
+			<ClientID>RATES-ALGO</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+			<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+            		<BranchOffice>RATE-TRD</BranchOffice>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+            <EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<IGRCodesListForEmailAlert>IGR1</IGRCodesListForEmailAlert>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<RequestHandlerClass>com.wizcom.stp.trace.c10d.client.rates.RatesRequestHandler</RequestHandlerClass>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.rates.RatesTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+	
+		<Client activate="true">
+			<ClientID>DEFAULT</ClientID>
+			<ResponseRequired>false</ResponseRequired>
+			<MailRequired>true</MailRequired>
+			<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+
+			<ProcessDirectModify>FALSE</ProcessDirectModify>
+			<DefaultRPID></DefaultRPID>
+			<DefaultCPID></DefaultCPID>
+			<DefaultRPCapacity>P</DefaultRPCapacity>
+			<OriginatorID></OriginatorID>
+			<BranchOffice></BranchOffice>
+			<NoRemunerationIndicator></NoRemunerationIndicator>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			  <EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<IGRCodesListForEmailAlert></IGRCodesListForEmailAlert>
+			<RequestHandlerClass></RequestHandlerClass>
+			<ResponseHandlerClass></ResponseHandlerClass>
+			<TradeValidatorClass></TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+		</Client>
+		
+		
+		<Client activate="true">
+			<ClientID>SPREAD-PF</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+				<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+		
+		
+		
+		<Client activate="true">
+			<ClientID>CREDIT-PB</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+			<BranchOffice>CRED-PB</BranchOffice>
+				<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+			
+			<!-- Added 2018-06-12 : -->	
+		<Client activate="true">
+			<ClientID>CREDIT-NA</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+				<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+		   
+		     <!-- Added 2018-10-31 : -->	
+		<Client activate="true">
+			<ClientID>CREDIT-SYNDICATE</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+				<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+	
+         <!-- Added 2018-06-12 : -->
+		<Client activate="true">
+                        <ClientID>CABRIOLET</ClientID>
+                        <ResponseRequired>true</ResponseRequired>
+                        <MailRequired>true</MailRequired>
+						<BranchOffice>CABR-TRD</BranchOffice>
+                       	<MailingList>wizcom@localhost</MailingList>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<DefaultRPID></DefaultRPID>
+                        <CompareEconomicFields>TRUE</CompareEconomicFields>
+                        <EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+                        <EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+                        <TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+                </Client>
+
+         <!-- Added 2018-10-31 : -->
+                <Client activate="true">
+                        <ClientID>SPHINX</ClientID>
+                        <ResponseRequired>true</ResponseRequired>
+                        <MailRequired>true</MailRequired>
+                        	<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+                        <CompareEconomicFields>TRUE</CompareEconomicFields>
+                        <EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+                        <EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+                        <TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+                </Client>
+
+<!-- Shashidhar : Added 2022-04-07 : From NEMO-->
+		<Client activate="true">
+			<ClientID>CIO</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+			<BranchOffice>NEMO-TRD</BranchOffice>
+			<MailingList>wizcom@localhost</MailingList>
+           		<DefaultRPID>JPMB</DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.nemo.NemoTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+		
+<Client activate="true">
+			<ClientID>HLCM</ClientID>
+			<ResponseRequired>true</ResponseRequired>
+			<MailRequired>true</MailRequired>
+			<BranchOffice>NEMO-TRD</BranchOffice>
+			<MailingList>wizcom@localhost</MailingList>
+	            <DefaultRPID>JPMB</DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+			<CompareEconomicFields>TRUE</CompareEconomicFields>
+			<EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+			<EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+			<TradeValidatorClass>com.wizcom.stp.trace.c10d.client.nemo.NemoTradeValidator</TradeValidatorClass>
+			<RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+ 	       </Client>
+  	
+	 <!-- Shashidhar : Added 2022-04-18 : FROM GEM-->
+         <Client activate="true">
+                        <ClientID>CIO_SHREK</ClientID>
+                        <ResponseRequired>true</ResponseRequired>
+                        <MailRequired>true</MailRequired>
+                       	<MailingList>wizcom@localhost</MailingList>
+			<DefaultRPID></DefaultRPID>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+                        <CompareEconomicFields>TRUE</CompareEconomicFields>
+                        <EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|AllocationQuantity</EconomicFields>
+                        <EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+                        <TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+			            <RPCapacityIndicatorValues>P</RPCapacityIndicatorValues>
+			 <ProcessDirectModify>TRUE</ProcessDirectModify>
+		</Client>
+
+
+                     <Client activate="true">
+                        <ClientID>FUSION</ClientID>
+                        <ResponseRequired>true</ResponseRequired>
+                        <MailRequired>true</MailRequired>
+<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+                         <BranchOffice>CABR-TRD</BranchOffice>
+                        <MailingList>wizcom@localhost</MailingList>
+                        <DefaultRPID></DefaultRPID>
+                        <CompareEconomicFields>TRUE</CompareEconomicFields>
+                        <EconomicFields>cpid|tradeModifier4|quantity|bsIndicator|price|settlementDate|tradeExecutionDateTime|tradeModifier2|tradingMarketIndicator|specialProcessingFlag|noRemunerationIndicator|atsExecutionMPID|BuyerCommission|SellerCommission|AllocationQuantity</EconomicFields>
+                        <EvaluateGroupResponsible>TRUE</EvaluateGroupResponsible>
+                        <TradeValidatorClass>com.wizcom.stp.trace.c10d.client.gem.GEMTradeValidator</TradeValidatorClass>
+                        <RPCapacityIndicatorValues>P|A</RPCapacityIndicatorValues>
+                         <ProcessDirectModify>TRUE</ProcessDirectModify>
+                </Client>
+
+
+
+	
+	</ClientDetails>
+	
+<!--
+    The following section describes about DestinationDetails:
+
+**********************************************************************************************************************
+*
+*  DestinationDetails:     -Required.
+*                          -This is used to specify the destination details.
+*
+*  Destination activate:   -Required.
+*                          -It's value must be true.
+*
+*  DestinationID:          -Required.
+*                          -This is used to specify the DestinationID.
+*                          -It's value must be dtcc.
+*
+**********************************************************************************************************************
+
+-->
+
+	<DestinationDetails>
+		<Destination activate="true">
+			<DestinationID>FINRA</DestinationID>
+		</Destination>
+
+		 <Destination activate="true">
+			<DestinationID>DEFAULT</DestinationID>
+		</Destination>
+	</DestinationDetails>
+	
+<!--
+     The following section describes about ClientFeedMappings:
+
+**********************************************************************************************************************
+*
+*  ClientFeedMappings:   -Required.
+*                        -This is used to specify the feed mappings of client.
+*
+*   Mapping:             -Required.
+*
+*   ClientID:            -Required.
+*                        -Used to specify the ClientID to map.
+*
+*   SenderFeedID:        -Required.
+*                        -This specifies the Client SenderFeedID in FeedConfig.xml file.
+*                        -This value must match with the Client SenderFeedID in FeedConfig.xml file.
+*
+**********************************************************************************************************************
+
+-->
+
+	<ClientFeedMappings>
+		<Mapping>
+			<ClientID>NEMO-SP</ClientID>
+			<SenderFeedID>NEMO-Feed</SenderFeedID>
+		</Mapping>
+
+		<Mapping>
+			<ClientID>ATHENA-GEM</ClientID>
+			<SenderFeedID>GEM-Feed</SenderFeedID>
+		</Mapping>
+
+        	<Mapping>
+			<ClientID>RATES-ALGO</ClientID>
+			<SenderFeedID>RATES-Feed</SenderFeedID>
+		</Mapping> 
+
+		<Mapping>
+			<ClientID>RATES-TSY</ClientID>
+			<SenderFeedID>RATES-Feed</SenderFeedID>
+		</Mapping>
+		
+	        <Mapping>
+			<ClientID>SPREAD-PF</ClientID>
+			<SenderFeedID>GEM-Feed</SenderFeedID>
+		</Mapping>
+		
+		 <Mapping>
+			<ClientID>CREDIT-PB</ClientID>
+			<SenderFeedID>GEM-Feed</SenderFeedID>
+		</Mapping>
+		
+		 <Mapping>
+			<ClientID>CREDIT-NA</ClientID>
+			<SenderFeedID>GEM-Feed</SenderFeedID>
+		</Mapping>
+		
+		<Mapping>
+			<ClientID>CREDIT-SYNDICATE</ClientID>
+			<SenderFeedID>GEM-Feed</SenderFeedID>
+		</Mapping>
+	
+		<Mapping>
+                        <ClientID>CABRIOLET</ClientID>
+                        <SenderFeedID>GEM-Feed</SenderFeedID>
+                </Mapping>
+
+                <Mapping>
+                        <ClientID>SPHINX</ClientID>
+                        <SenderFeedID>GEM-Feed</SenderFeedID>
+                </Mapping>
+
+	
+		
+		<Mapping>
+			<ClientID>DEFAULT</ClientID>
+			<SenderFeedID>NEMO-Feed</SenderFeedID>
+		</Mapping> 
+
+
+		<Mapping>
+			<ClientID>CIO</ClientID>
+			<SenderFeedID>NEMO-Feed</SenderFeedID>
+		</Mapping>
+		<Mapping>
+			<ClientID>HLCM</ClientID>
+			<SenderFeedID>NEMO-Feed</SenderFeedID>
+		</Mapping>
+		
+		<Mapping>
+			<ClientID>CIO_SHREK</ClientID>
+			<SenderFeedID>GEM-Feed</SenderFeedID>
+		</Mapping>
+		
+		<Mapping>
+                        <ClientID>FUSION</ClientID>
+                        <SenderFeedID>GEM-Feed</SenderFeedID>
+                </Mapping>
+
+	
+	</ClientFeedMappings>
+	
+<!--
+     The following section describes about DestFeedMappings:
+
+**********************************************************************************************************************
+*
+*  DestFeedMappings:     -Required.
+*                        -This is used to specify the feed mappings of Destination.
+*
+*   Mapping:             -Required.
+*
+*   DestinationID:       -Required.
+*                        -Used to specify the DestinationID to map.
+*
+*   SenderFeedID:        -Required.
+*                        -This specifies the Destination SenderFeedID in FeedConfig.xml file.
+*                        -This value must match with the Destination SenderFeedID in FeedConfig.xml file.
+*
+**********************************************************************************************************************
+-->
+
+	<DestFeedMappings>
+		<Mapping>
+			<DestinationID>FINRA</DestinationID>
+			<SenderFeedID>FINRA-Feed</SenderFeedID>
+		</Mapping>
+		<!--
+		<Mapping>
+			<DestinationID>DEFAULT</DestinationID>
+			<SenderFeedID>FINRA-Feed</SenderFeedID>
+		</Mapping>
+		-->
+	</DestFeedMappings>
+
+<!--
+      The following section describes about ServiceUtils:
+
+**********************************************************************************************************************
+*
+*  ServiceUtils:     -Required.
+*                    -This consists of all NIIDS service queris,Optional tags,Mandatory tags and Mail section.
+*
+*  LoggerName:       -Required.
+*                    -This tag value must match with the ServiceType tag in NiidsServiceConfig.xml file.
+*
+*  ApplicationName:  -Required.
+*                    -This value must be NIIDSGateway.
+*
+**********************************************************************************************************************
+-->
+
+	<ServiceUtils>
+		<!-- This LoggerName value should match with the Logger name in logger.xml file to generate the log file -->
+	
+		<!--  <InsertTradeReqMsgs>false</InsertTradeReqMsgs>
+		<InsertTradeResponseMsgs>false</InsertTradeResponseMsgs>
+		<InsertFixAdminMsgs>false</InsertFixAdminMsgs>
+		<InsertFixHBMsgs>false</InsertFixHBMsgs> -->
+
+		<InsertTradeReqMsgs>false</InsertTradeReqMsgs>
+                <InsertTradeResponseMsgs>false</InsertTradeResponseMsgs>
+                <InsertFixAdminMsgs>True</InsertFixAdminMsgs>
+                <InsertFixHBMsgs>false</InsertFixHBMsgs>
+	        <InsertTradeMatchMsgs>True</InsertTradeMatchMsgs>
+
+		<GetAllTransactionsOfTradeSP>[trace_fix]..get_TRACEDETAILS</GetAllTransactionsOfTradeSP>
+		<LoggerName>trace</LoggerName>
+	
+		<ConnectionID>TRACE-DB-Connection</ConnectionID> 
+		<TraceMessageConnectionID>TraceMessageConnection</TraceMessageConnectionID>
+
+		<!-- The application name below should match with the service Name in gateway.xml file -->
+		<ApplicationName>TRACE</ApplicationName>
+
+	       <TraceMessageFormat>FIX</TraceMessageFormat> 
+	        <ProcessDirectModify>TRUE</ProcessDirectModify>
+             	       
+	   <!--   <TraceMessageFormat>CTCI</TraceMessageFormat> -->
+
+		<!-- Default OriginatorID value to be sent in the CTCI header message -->
+		<OriginatorID></OriginatorID>
+		
+		<!-- Default BranchOffice value to be sent in the CTCI header message -->
+		<BranchOffice></BranchOffice>
+				
+       <!-- Valid values are TRUE/FALSE. If FALSE, application will not check for business hours -->
+				
+		<!-- <RollingBusinessDays>3</RollingBusinessDays>	-->	<!-- This tag takes the RollingBusinessDays while processing Reversals -->
+		<!-- Vamshidhar Hazari : 2017-06-21 : Treasuries Enhancement. Modifying the Rolling Business Days value to accommodate Treasureis rolling business days -->
+	<!--	<RollingBusinessDays>SP=20|CA=20|TS=3</RollingBusinessDays> -->
+
+               <RollingBusinessDays>TS=3|CA=20|SP=20</RollingBusinessDays>
+
+	       <!--	<DefaultRPID>JPMS</DefaultRPID> -->						
+		<ValidRPIDList>JPMS|JPMB|JPMD</ValidRPIDList>
+	 	<DefaultCPID>C</DefaultCPID>  
+		<DefaultRPCapacity>P</DefaultRPCapacity>
+		<DNRClientIDList>NEMO-MUNI|CREDIT-PB</DNRClientIDList> 
+
+		<!-- Sravani : 2014-Jun-17 ==> Processing Muni trades reported from NEMO -->
+		<!-- Required. This tag takes the "|" separated ProcessCode values. A message will be successfully processed from gateway if its processcode is present in this tag . -->
+		<ValidProcessCodes>RT|T|T+1</ValidProcessCodes>	
+	<FieldsToModifyForTradeRebooking>RPID|SecurityType|TradeDate|TransactTime</FieldsToModifyForTradeRebooking>
+		<SleepInterval>30</SleepInterval>
+		<MaxConnectionRetries>5</MaxConnectionRetries>
+		<SQLDBReconnectCodes>JZ0C0|JZ006</SQLDBReconnectCodes>
+		<SQLDBShutdownCodes>207|208|102|JZ0SB|S0022|JZ0SA</SQLDBShutdownCodes>
+		
+		<!-- VAMSHIDAHR HAZARI : 2016-06-30. Adding below tag. Valid values are N and Blank. Default value is Blank -->
+         <!--	<NoRemunerationIndicator></NoRemunerationIndicator>  -->
+                <NoRemunerationIndicator></NoRemunerationIndicator>
+		<ProcessAllegeResponse>TRUE</ProcessAllegeResponse>
+		<!-- Query for DB exceptions -->
+		<SQLQueryReattemptCount>3</SQLQueryReattemptCount>
+                   
+                   <ProcessAllegeResponse>TRUE</ProcessAllegeResponse>
+                <!-- Query for DB exceptions -->
+                <SQLQueryReattemptCount>3</SQLQueryReattemptCount>
+
+
+                <!-- 2017-04-27 :: Vamshidhar Hazari :: Adding below query properties -->
+                <QueryGetMaxTraceID>SELECT max(TraceID) AS TraceID FROM TRACE_DETAILS WHERE TraceID>?</QueryGetMaxTraceID>
+                <QueryGetMaxReferenceNumber>SELECT max(SUBSTRING(ReferenceNumber, 3,15)) AS ReferenceNumber FROM TRACE_DETAILS WHERE convert(varchar, ReferenceNumber) like ? AND NOT RequestDateTime IS NULL</QueryGetMaxReferenceNumber>
+                <QueryGetMaxSequenceNumber>SELECT SequenceNumber FROM TRACE_DETAILS WHERE TraceID=(SELECT max(TraceID) FROM TRACE_DETAILS WHERE convert(varchar, TraceID) like ? AND RPID = ?)</QueryGetMaxSequenceNumber>
+                <!-- <QueryGetMaxAllegeID>SELECT max(TraceID) AS TraceID FROM TRACE_ALLEGE_DETAILS WHERE TraceID>?</QueryGetMaxAllegeID> -->
+                <QueryGetMaxAllegeID>SELECT max(TraceID) AS TraceID FROM TRACE_ALLEGE_DETAILS WHERE convert(varchar, TraceID) like ?</QueryGetMaxAllegeID>
+                <!-- <QueryGetHolidayList>SELECT * FROM TRACE_HOLIDAY_LIST</QueryGetHolidayList>  -->
+                <!-- <QueryGetAllTransactionsOfTrade>SELECT * FROM TRACE_DETAILS WHERE TradeID=? and ClientID=?</QueryGetAllTransactionsOfTrade> -->
+                <QueryGetAllTransactionsOfTrade>SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,SpecialPriceIndicator,SpecialPriceMemo,BranchSequence,SettlementDate,Factor,PreparationDateTime,PreparationTime,NoRemunerationIndicator,ATSExecutionMPID,SellerCommission,BuyerCommission,PriceType,WhenIssuedIndication,Note1,Note3,Note5,Note6,Note7,Note8,Note9,Note10,Note11,Note12,Note13,Note16,Note20,Note21,Note17,Note19,ExternalTradeID,TradeSource,TraderDesk,ReservedField1,ReservedField2,NoControlDate,FixTradeReportType,FixTradeReportTransType,FixTradeDate,FixTransactTime,FixSecurityIDSource,FixRPExecutingFirmID,FixRPEnteringFirmID,FixRPGiveUpFirmID,FixRPClearingFirmNumber,FixCPExecutingFirmID,FixCPEnteringFirmID,FixCPGiveUpFirmID,FixCPClearingFirmNumber,FixTradeReportID,FixTradeReportRefID,SalesPerson,ResponseDateTime FROM TRACE_DETAILS WHERE TradeID=? and ClientID=?</QueryGetAllTransactionsOfTrade>
+
+                <QueryUpdatePreviousTradeDetails>UPDATE TRACE_DETAILS SET TradeType=?, TradeStatus=?, ProcessCode=?, ProcessText=?, Comments=CAST(? AS VARCHAR(10)), LastUpdateTime=? WHERE TraceID=?</QueryUpdatePreviousTradeDetails>
+
+                <!-- <QueryGetNotSentMessages>SELECT * FROM TRACE_DETAILS WHERE TradeStatus='N' AND ProcessCode='RT'</QueryGetNotSentMessages> -->
+                <QueryGetNotSentMessages>SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,SpecialPriceIndicator,SpecialPriceMemo,BranchSequence,SettlementDate,Factor,PreparationDateTime,PreparationTime,NoRemunerationIndicator,ATSExecutionMPID,SellerCommission,BuyerCommission,PriceType,WhenIssuedIndication,Note1,Note3,Note5,Note6,Note7,Note8,Note9,Note10,Note11,Note12,Note13,Note16,Note20,Note21,Note17,Note19,ExternalTradeID,TradeSource,TraderDesk,ReservedField1,ReservedField2,NoControlDate,FixTradeReportType,FixTradeReportTransType,FixTradeDate,FixTransactTime,FixSecurityIDSource,FixRPExecutingFirmID,FixRPEnteringFirmID,FixRPGiveUpFirmID,FixRPClearingFirmNumber,FixCPExecutingFirmID,FixCPEnteringFirmID,FixCPGiveUpFirmID,FixCPClearingFirmNumber,FixTradeReportID,FixTradeReportRefID,SalesPerson,ResponseDateTime,allocation FROM TRACE_DETAILS WHERE TradeStatus='N' AND ProcessCode='RT'</QueryGetNotSentMessages>
+
+                <QueryUpdateTradeStatus>UPDATE TRACE_DETAILS SET FixTradeReportID=?, TradeStatus=?, AsOf=?, PreparationTime=?, PreparationDateTime=?, SequenceNumber=?, Comments=CAST(? AS VARCHAR(10)), LastUpdateTime=?, FixPreparationTime=?  WHERE TraceID=?</QueryUpdateTradeStatus>
+
+                <QueryUpdateUndeliveredTradeStatus>UPDATE TRACE_DETAILS SET TradeStatus=? WHERE TraceID=?</QueryUpdateUndeliveredTradeStatus>
+                    
+                <QueryUpdateMuniTradeDetails>UPDATE TRACE_DETAILS SET TranID=?,TradeID=?,ClientID=?,ContraClientTradeIdentifier=?,Note1=?,Note2=?,Note3=?,Note4=?,Note5=?,Note7=?,Note8=?,Note9=?,Note10=?,Note11=?,Note12=?,Note13=?,Note14=?,Note15=?,TradeStatus=?,Comments=CAST(? AS VARCHAR(10)),Note18=?,LastUpdateTime=? WHERE TraceID=?</QueryUpdateMuniTradeDetails>
+	       
+		<QueryInsertTraceMessage>INSERT INTO TRACE_MESSAGE(TraceID, MessageType, Message, LastUpdateTime) VALUES(?, ?, CAST(? AS VARCHAR(100)), ?)</QueryInsertTraceMessage>
+
+                 <!-- Updated RejectPriority to FixTradeReportRejectReason : Aug 29,2019 -->
+                 <QueryUpdateResponseDetails>UPDATE TRACE_DETAILS SET ControlDate=?,ControlNumber=?,ResponseTradeModifier3=?,TradeStatus=?,RejectReason=?,FixTradeReportRejectReason=?,Comments=CAST(? AS VARCHAR(10)),ResponseDateTime=?,LastUpdateTime=?, FixResponseTradeReportID=?,FixResponseTradeReportRefID=?,FixExecType=?,FixTradeRptStatus=?,FixNoSecurityAltID=?,FixSecurityAltID=?,FixSecurityAltIDSource=?,FixCopyMsgIndicator=?,FixMessageEventSource=? WHERE TraceID=?</QueryUpdateResponseDetails>
+                <!-- Change ControlDate to NoControlDate -->
+         
+    <QueryUpdatePreviousTradeForResponse>UPDATE TRACE_DETAILS SET TradeType=?,FixTradeReportType=?,FixTradeReportTransType=?,[Function]=?,ProcessCode=?,TradeStatus=?,PrevTraceID=?,NoControlDate=?,NoControlNumber=?,FixTradeReportRefID=?,Comments=CAST(? AS VARCHAR(10)),LastUpdateTime=? WHERE TraceID=?</QueryUpdatePreviousTradeForResponse>
+
+
+  <QueryGetAllTransactionsOfNoControlNumber>SELECT  TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,SpecialPriceIndicator,SpecialPriceMemo,BranchSequence,SettlementDate,Factor,PreparationDateTime,PreparationTime,NoRemunerationIndicator,ATSExecutionMPID,SellerCommission,BuyerCommission,PriceType,WhenIssuedIndication,Note1,Note3,Note5,Note6,Note7,Note8,Note9,Note10,Note11,Note12,Note13,Note16,Note20,Note21,ExternalTradeID,TradeSource,TraderDesk,ReservedField1,ReservedField2,NoControlDate,FixTradeReportType,FixTradeReportTransType,FixTradeDate,FixTransactTime,FixSecurityIDSource,FixRPExecutingFirmID,FixRPEnteringFirmID,FixRPGiveUpFirmID,FixRPClearingFirmNumber,FixCPExecutingFirmID,FixCPEnteringFirmID,FixCPGiveUpFirmID,FixCPClearingFirmNumber,FixTradeReportID,FixTradeReportRefID,SalesPerson,ResponseDateTime,ResponseTradeModifier3,Note17,Note19,allocation FROM TRACE_DETAILS WHERE TradeID in (SELECT TradeID FROM TRACE_DETAILS WHERE NoControlDate=? AND NoControlNumber=?)</QueryGetAllTransactionsOfNoControlNumber>
+
+                <QueryInsertFixHeartbeatMessage>INSERT INTO TRACE_FIX_HEARTBEAT_MESSAGES (MessageTypeTag,MessageType,SequenceNumber,SendingTime,BeginString,BodyLength,SenderCompID,SenderSubID,TargetCompID,TargetSubID,Checksum,TestRequestID) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)</QueryInsertFixHeartbeatMessage>
+
+<QueryGetAllTransactionsOfReferenceNumber>SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,SpecialPriceIndicator,SpecialPriceMemo,BranchSequence,SettlementDate,Factor,PreparationDateTime,PreparationTime,NoRemunerationIndicator,ATSExecutionMPID,SellerCommission,BuyerCommission,PriceType,WhenIssuedIndication,Note1,Note3,Note5,Note6,Note7,Note8,Note9,Note10,Note11,Note12,Note13,Note16,Note20,Note21,ExternalTradeID,TradeSource,TraderDesk,ReservedField1,ReservedField2,NoControlDate,FixTradeReportType,FixTradeReportTransType,FixTradeDate,FixTransactTime,FixSecurityIDSource,FixRPExecutingFirmID,FixRPEnteringFirmID,FixRPGiveUpFirmID,FixRPClearingFirmNumber,FixCPExecutingFirmID,FixCPEnteringFirmID,FixCPGiveUpFirmID,FixCPClearingFirmNumber,FixTradeReportID,FixTradeReportRefID,SalesPerson,ResponseDateTime,ResponseTradeModifier3,Note17,Note19,allocation FROM TRACE_DETAILS WHERE TradeID in (SELECT TradeID FROM TRACE_DETAILS WHERE FixTradeReportID=?)</QueryGetAllTransactionsOfReferenceNumber>
+
+
+                <QueryDeleteHeartbeatMessages>DELETE FROM TRACE_FIX_HEARTBEAT_MESSAGES WHERE TestRequestID is null AND datediff(day, LastUpdateTime, getdate())>0</QueryDeleteHeartbeatMessages>
+            <!--Added on July 01 2019 -->
+                <QueryGetBusinessHours>SELECT CODE, TRADING_DATE, BUSINESS_START_TIME, BUSINESS_END_TIME   FROM TRACE_BUSINESS_HOURS</QueryGetBusinessHours>
+        <!--    <QueryGetBusinessHours>select * from TRACE_BUSINESS_HOURS where TRADING_DATE is null OR Datediff(day, getdate(), TRADING_DATE)&gt;-1</QueryGetBusinessHours> -->
+
+                <!-- Adding below property for enabling email alerts for specified conditions -->
+                <SendEmailAlertConditions>TOE0Hours</SendEmailAlertConditions>
+
+                <QueryInsertFixAdminMessageDetails>INSERT INTO TRACE_FIX_MESSAGES (BeginString,BodyLength,MessageTypeTag,MessageType,SenderCompID,SenderSubID,TargetCompID,TargetSubID,SequenceNumber,PossDuplicateFlag,PossResend,SendingTime,OriginalSendingTime,EncryptMethod,HeartBeatInterval,Text,GapFillFlag,NewSequenceNumber,BeginSequenceNumber,EndSequenceNumber,ReferenceSequenceNumber,ReferenceTagID,ReferenceMessageType,SessionRejectReason,TestRequestID,Checksum,TraceTradeReportID,SessionMessage) VALUES(?,?,?,CAST(? AS VARCHAR(20)),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)</QueryInsertFixAdminMessageDetails>
+
+
+		<!-- Adding below property for enabling email alerts for specified conditions -->
+		<SendEmailAlertConditions>TOE0Hours</SendEmailAlertConditions>
+
+<!-- Queries updated on 20260710 -->
+
+<!--<QueryInsertTraceMatchDetails>INSERT INTO Finra_Trace_Match_Audit(MatchControlDate, MatchControlNumber, MatchMessage, ReceivedDateTime) VALUES (?, ?, ?, ?) </QueryInsertTraceMatchDetails> -->
+
+<!--<QueryInsertTraceMatchDetails>Insert into Finra_Trace_Match_Audit (MatchControlDate, MatchControlNumber, TradeReportDate, ControlNumber, Cusip, ReceivedDateTime) values(?,?,?,?,?,?)</QueryInsertTraceMatchDetails> -->
+
+<!--<QueryInsertTraceMatchDetails>Insert into Finra_Trace_Match_Audit (MatchControlDate, MatchControlNumber, TradeReportDate, ControlNumber, Cusip, MatchStatus, ReceivedDateTime) values(?,?,?,?,?,?,?)</QueryInsertTraceMatchDetails>-->
+
+<QueryInsertTraceMatchDetails>INSERT INTO FINRA_TRACE_MATCH_AUDIT (MatchControlDate, MatchControlNumber, TradeReportDate, ControlNumber, Cusip, MatchStatus, ReceivedDateTime) values(?,?,?,?,?,?,?)</QueryInsertTraceMatchDetails>
+
+
+<QueryUpdateReqMsgToNotSent>UPDATE TRACE_DETAILS SET TradeStatus='N' where FixTradeReportID=?</QueryUpdateReqMsgToNotSent>
+
+	</ServiceUtils>
+
+<!--    
+     The following section describes about MailSection:
+
+**********************************************************************************************************************
+* 
+*  MailSection required:     -Required only when mail is sending.
+*					         -It's value must be either "true" or "false".	
+*  SMTPHost:           -Required only when IsMailRequired="true".
+*  FromAddress:        -Required only when IsMailRequired="true".
+*  SubjectPrepender:   -Required only when IsMailRequired="true".
+*  AdminMailList:      -Required only when IsMailRequired=Y.
+*                      -Mail id's are seperated by semicolon(;). 
+*                       Ex:-abc@xtz.com;def@xyz.com
+*  SupportTeamMailList:      -Required only when IsMailRequired=Y.
+*                            -Mail id's are seperated by semicolon(;). 
+*                             Ex:-abc@xtz.com;def@xyz.com
+**********************************************************************************************************************
+-->
+	<!-- This ID will be used for sending mails from Service.  -->
+-	<MailSection required="true">
+		<SMTPHost>testing.localdomain</SMTPHost>
+		<FromAddress>wizcom@localhost</FromAddress>
+		<SubjectPrepender>TRACE-GATEWAY [14 Service ]:</SubjectPrepender>
+		<AdminMailList>wizcom@localhost</AdminMailList>
+		<SupportTeamMailList>wizcom@localhost</SupportTeamMailList>
+                <UserName>wizcom@localhost</UserName>
+                <Password>mytrace2025</Password>
+	</MailSection> 
+		
+</ServiceConfigs>

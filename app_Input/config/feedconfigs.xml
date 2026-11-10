@@ -1,0 +1,286 @@
+<!-- 
+
+###################################################################################################################
+#	Title		: feedconfigs.xml
+#	Copyright	: Copyright (c) 2007 Wizcom Corporation
+#	Company		: Wizcom Corporation , U.S.A
+#
+#	Modification History :
+#	Date 		:   Jan 10, 2015
+#	Author		:   Vamshidhar Rao Hazari
+#	Description :   Configuration file for Feed Configurations.
+####################################################################################################################
+ 
+#####################################################################################################################
+# 
+#	Listed are the Feed Parameters :- 
+# 	 	
+# 	FeedID					-(Required)	
+# 							-A Unique Identifier for each Configured Feed.				
+#	
+#	FeedType 				-(Required)	
+#							-Identifies the type of Feed.The possible feed types values are -(TIBCO,IBM MQ,SOCKET) and should always prceed with a jms or socket or file.
+#							Example :- jmstibco,jmsibm,database,file 	 							
+#	
+#	FeedIdentity			-(Required)	
+#							-Identifies the Feed as a source for receiving messages or a destination for sending messages.
+#							Possible values are - (source,destination).				
+#
+#	FeedConfigured			-(Required)	
+#							-Identifies if sender feed or receiver feed or both are configured within a single Feed configuration.
+#							Possible values are -(sender,receiver,Both).				
+#
+#	ReceivingServiceType	-(Required if FeedIdentity=destination)
+#							-Identifies Destination Service.
+#
+#	EncodingRequired		-(Optional)	
+#							-If Encoding is required when sending a request/response message.
+#							Possible values are-(true,false).
+#
+#	ProviderURL				-(Required)	
+#							-Identifies Service provider by URL and port on which it is running.
+#
+#	InitialContextFactory	-(Required)	
+#							-Identifies Initial Context of the JNDI Lookup Service.
+#
+#	ConnectionFactory		-(Required)	
+#							-Connection factory class to lookup.
+#
+#	ConnectionType			-(Required)	
+#							-Identifies the mode of transportation of trade messages used in this server. 				
+#						 		Possible values are-(queue,topic).		
+#
+#	UserName				-(Optional) 
+#							-Identifies name to connect to the object mentioned in the <ConnectionType> parameter.
+#
+#	Password				-(Optional) 
+#							-Identifies password to connect to the object mentioned in the <ConnectionType> parameter.
+#
+#	SenderQueue				-(Required)	-Sender Queue Name to connect.
+#
+#	ReceiverQueue			-(Required)	-Receiver Queue Name to connect.
+#
+#	SenderTopic				-(Required)	-Sender Topic Name to connect.
+#
+#	ReceiverTopic			-(Required)	-Receiver Topic Name to connect.
+#####################################################################################################################
+-->
+
+<FeedConfigs>
+
+	
+	<!-- NEMO TO GATEWAY -->
+	<Feed activate="true"> 
+		<FeedID>NEMO-Feed</FeedID>
+		<FeedType>jmstibco</FeedType>
+		<FeedIdentity>source</FeedIdentity>		
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<InitialContextFactory>com.tibco.tibjms.naming.TibjmsInitialContextFactory</InitialContextFactory>
+		<ProviderURL>tcp://192.168.1.14:7222</ProviderURL>
+		<ConnectionFactory>QueueConnectionFactory</ConnectionFactory>
+		<ConnectionType>queue</ConnectionType>
+		<UserName></UserName>
+		<Password></Password>
+		<ReceiverQueue>NEMO.TO.GATEWAY</ReceiverQueue>
+		<SenderQueue>GATEWAY.TO.NEMO</SenderQueue>
+		<MaxConnectionRetries>20</MaxConnectionRetries>
+
+	</Feed>
+	
+	
+	<!-- GEM TO GATEWAY -->	
+	<Feed activate="true">
+		<FeedID>GEM-Feed</FeedID>
+		<FeedType>jmstibco</FeedType>
+		<FeedIdentity>source</FeedIdentity>		
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<InitialContextFactory>com.tibco.tibjms.naming.TibjmsInitialContextFactory</InitialContextFactory>
+		<ProviderURL>tcp://192.168.1.14:7222</ProviderURL>
+		<ConnectionFactory>QueueConnectionFactory</ConnectionFactory>
+		<ConnectionType>queue</ConnectionType>
+		<UserName></UserName>
+		<Password></Password>
+		<ReceiverQueue>GEM.TO.GATEWAY</ReceiverQueue>
+		<SenderQueue>GATEWAY.TO.GEM</SenderQueue>
+		<MaxConnectionRetries>20</MaxConnectionRetries>
+
+	</Feed>
+	
+	
+	<!-- RATES TO GATEWAY -->
+	<Feed activate="true">
+		<FeedID>RATES-Feed</FeedID>
+		<FeedType>jmstibco</FeedType>
+		<FeedIdentity>source</FeedIdentity>		
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<InitialContextFactory>com.tibco.tibjms.naming.TibjmsInitialContextFactory</InitialContextFactory>
+		<ProviderURL>tcp://192.168.1.14:7222</ProviderURL>
+		<ConnectionFactory>QueueConnectionFactory</ConnectionFactory>
+		<ConnectionType>queue</ConnectionType>
+		<UserName></UserName>
+		<Password></Password>
+		<ReceiverQueue>RATES.TO.GATEWAY</ReceiverQueue>
+		<SenderQueue>GATEWAY.TO.RATES</SenderQueue>
+		<MaxConnectionRetries>20</MaxConnectionRetries>
+
+	</Feed>
+	
+	
+	<!-- GATEWAY TO FINRA -->
+	<Feed activate="false">
+		<FeedID>FINRA-Feed</FeedID>
+		<FeedType>jmstibco</FeedType>
+		<FeedIdentity>destination</FeedIdentity>		
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<InitialContextFactory>com.tibco.tibjms.naming.TibjmsInitialContextFactory</InitialContextFactory>
+		<ProviderURL>tcp://192.168.1.23:7222</ProviderURL>
+		<ConnectionFactory>QueueConnectionFactory</ConnectionFactory>
+		<ConnectionType>queue</ConnectionType>
+		<UserName></UserName>
+		<Password></Password>
+		<ReceiverQueue>FINRA.SIMULATOR.TO.TRACE.GWY</ReceiverQueue>
+		<SenderQueue>TRACE.GWY.TO.FINRA.SIMULATOR</SenderQueue>
+		<MaxConnectionRetries>3</MaxConnectionRetries>
+	</Feed>
+	
+	
+	<!-- NEMO TO GATEWAY File Feed -->
+	<Feed activate="false">
+		<FeedID>NEMO-Feed</FeedID>
+		<FeedType>file</FeedType>
+		<FeedIdentity>Source</FeedIdentity>
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>		
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<ReceiverFolder>./file_feed/from_nemo</ReceiverFolder>
+		<ReceiverFileExtension>txt</ReceiverFileExtension>
+               	<ProcessedMsgFolder>./file_feed/from_nemo/processed</ProcessedMsgFolder>
+		<ProcessedFileExtension>processed</ProcessedFileExtension>		
+		<SenderFolder>./file_feed/to_nemo/</SenderFolder>
+		<SenderTradeFilePrefix>TRACE</SenderTradeFilePrefix>
+		<SenderFileExtension>txt</SenderFileExtension>
+	</Feed>
+
+          
+ 
+  <Feed activate="true">
+                <FeedID>NEMO-PARLLEL-RESP</FeedID>
+                <FeedType>file</FeedType>
+                <FeedIdentity>Source</FeedIdentity>
+                <FeedConfigured>sender</FeedConfigured>
+                <EncodingRequired>false</EncodingRequired>
+                <ReceivingServiceType>TRACE</ReceivingServiceType>
+		<!--  <ReceiverFolder>./file_feed/from_nemo</ReceiverFolder>
+		<ReceiverFileExtension>txt</ReceiverFileExtension> -->
+                <ProcessedMsgFolder>./file_feed/from_nemo/processed</ProcessedMsgFolder>
+                <ProcessedFileExtension>processed</ProcessedFileExtension>
+                <SenderFolder>./file_feed/to_nemo_parallel/</SenderFolder>
+                <SenderTradeFilePrefix>TRACE</SenderTradeFilePrefix>
+                <SenderFileExtension>txt</SenderFileExtension>
+        </Feed>
+
+
+	
+	<!-- GEM TO GATEWAY File Feed -->
+	<Feed activate="false">
+		<FeedID>GEM-Feed</FeedID>
+		<FeedType>file</FeedType>
+		<FeedIdentity>Source</FeedIdentity>
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>		
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<ReceiverFolder>./file_feed/from_gem</ReceiverFolder>
+		<ReceiverFileExtension>txt</ReceiverFileExtension>
+		<ProcessedMsgFolder>./file_feed/from_gem/processed</ProcessedMsgFolder>
+		<ProcessedFileExtension>processed</ProcessedFileExtension>		
+		<SenderFolder>./file_feed/to_gem/</SenderFolder>
+		<SenderTradeFilePrefix>TRACE</SenderTradeFilePrefix>
+		<SenderFileExtension>txt</SenderFileExtension>
+	</Feed>
+
+
+	<!-- RATES TO GATEWAY File Feed -->
+	<Feed activate="false">
+		<FeedID>RATES-Feed</FeedID>
+		<FeedType>file</FeedType>
+		<FeedIdentity>Source</FeedIdentity>
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>		
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<ReceiverFolder>./file_feed/from_rates</ReceiverFolder>
+		<ReceiverFileExtension>txt</ReceiverFileExtension>
+		<ProcessedMsgFolder>./file_feed/from_rates/processed</ProcessedMsgFolder>
+		<ProcessedFileExtension>processed</ProcessedFileExtension>		
+		<SenderFolder>./file_feed/to_rates/</SenderFolder>
+		<SenderTradeFilePrefix>TRACE</SenderTradeFilePrefix>
+		<SenderFileExtension>txt</SenderFileExtension>
+	</Feed>
+
+
+            <Feed activate="true">
+                <FeedID>FINRA-Feed</FeedID>
+                <FeedType>fix-tcp</FeedType>
+                <FeedIdentity>Destination</FeedIdentity>
+                <FeedConfigured>both</FeedConfigured>
+                <EncodingRequired>false</EncodingRequired>
+                <ReceivingServiceType>TRACE</ReceivingServiceType>
+                <SenderCompID>JPMS</SenderCompID>
+                <SessionPropertiesFilePath>./config/fixSession.properties</SessionPropertiesFilePath>
+        </Feed>
+     
+	 <Feed activate="true">
+                <FeedID>Feed103</FeedID>
+                <FeedType>housekeeping</FeedType>
+                <FeedIdentity>source</FeedIdentity>
+                <FeedConfigured>receiver</FeedConfigured>
+                <EncodingRequired>false</EncodingRequired>
+                <DelayInterval>10</DelayInterval>               <!-- In Seconds -->
+                <ClientID>DEFAULT</ClientID>
+                <DestinationID>FINRA</DestinationID>
+                <ServiceType>TRACE</ServiceType>
+        </Feed>
+	
+	<Feed activate="false">
+		<FeedID>FINRA-Feed</FeedID>
+		<FeedType>file</FeedType>
+		<FeedIdentity>Source</FeedIdentity>
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>		
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<ReceiverFolder>./file_feed/from_finra</ReceiverFolder>
+		<ReceiverFileExtension>txt</ReceiverFileExtension>
+		<ProcessedMsgFolder>./file_feed/from_rates/processed</ProcessedMsgFolder>
+		<ProcessedFileExtension>processed</ProcessedFileExtension>		
+		<SenderFolder>./file_feed/to_rates/</SenderFolder>
+		<SenderTradeFilePrefix>TRACE</SenderTradeFilePrefix>
+		<SenderFileExtension>txt</SenderFileExtension>
+	</Feed>
+
+       <!-- GATEWAY To FINRA File Feed -->
+
+	<Feed activate="false">
+		<FeedID>FINRA-Feed</FeedID>
+		<FeedType>file</FeedType>
+		<FeedIdentity>Destination</FeedIdentity>
+		<FeedConfigured>both</FeedConfigured>
+		<EncodingRequired>false</EncodingRequired>		
+		<ReceivingServiceType>TRACE</ReceivingServiceType>
+		<ReceiverFolder>./file_feed/from_finra</ReceiverFolder>
+		<ReceiverFileExtension>txt</ReceiverFileExtension>
+		<ProcessedMsgFolder>./file_feed/from_finra/processed</ProcessedMsgFolder>
+		<ProcessedFileExtension>processed</ProcessedFileExtension>		
+		<SenderFolder>./file_feed/to_finra/</SenderFolder>
+		<SenderTradeFilePrefix>TRACE</SenderTradeFilePrefix>
+		<SenderFileExtension>txt</SenderFileExtension>
+	</Feed>
+
+
+</FeedConfigs>

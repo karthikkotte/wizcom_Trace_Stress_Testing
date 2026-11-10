@@ -1,0 +1,270 @@
+{
+  "testcase_id": "TS_T60_011",
+  "description": "TS UST-BOND/NOTE Tag 60 TransactTime — NEW/CORR/Reversal/CANC; YYYYMMDD-HH:MM:SS per Treasuries v2.1 §2.2 microsecond format; DeepSeek validates after steps 11, 16, 21, 25",
+  "database_credentials": [
+    {
+      "database_name": "trace_fix",
+      "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+      "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+      "username": "sa",
+      "password": "System@123"
+    },
+    {
+      "database_name": "trace_simulator",
+      "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_simulator;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+      "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+      "username": "sa",
+      "password": "System@123"
+    }
+  ],
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "ollama": {
+    "model": "deepseek-r1:14b",
+    "base_url": "http://192.168.1.43:11434",
+    "timeout": 300,
+    "quickfixj_spec_path": "md_Files_LLM/Tag60_TransactTime.md",
+    "quickfixj_developer_spec_path": "md_Files_LLM/Tag60_TransactTime.md"
+  },
+  "analysis_log_dir": "logs/TS",
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Stop trace_gateway and clear current logs",
+      "actions": [
+        {
+          "type": "sleep",
+          "seconds": 60
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 60
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/utils/removeAllLogs.sh"
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Cleanup TRACE FIX Tables (trace_fix)",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 2: Cleaning trace_fix FIX / fix_eng tables..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.fix_eng_event_log"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.fix_eng_messages"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.fix_eng_sessions"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.FIX_ExecutionReports"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_HEARTBEAT_MESSAGES"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES_LEDGER"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_SESSIONS"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_EVENT_LOG"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES_LOG"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Cleanup Simulator FIX Tables",
+      "database": "trace_simulator",
+      "actions": [
+        {
+          "print": "\n\nStep 3: Cleaning simulator FIX tables..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_EVENT_LOG"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES_LOG"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_SESSIONS"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_LIFECYCLE_STATE"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Fetch current date time",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 4: Fetching current date time and storing as current_datetime..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT SYSDATETIME() AS current_datetime, DATEADD(minute, 30, SYSDATETIME()) AS current_datetime_plus_30"
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Set BUSINESS_START_TIME = step4 datetime + 30 minutes",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 5: Updating TRACE_BUSINESS_HOURS.BUSINESS_START_TIME = SYSDATETIME()+30 min (CODE=0)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_BUSINESS_HOURS SET BUSINESS_START_TIME = DATEADD(minute, 30, SYSDATETIME()) WHERE CODE = 0"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Start All the 3 Adapters",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 6: Starting NEMO..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/nemo_trace_adapter/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/nemo_trace_adapter/start.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        },
+        {
+          "print": "\n\nStep 6: Starting Gem..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/gem_trace_adapter/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/gem_trace_adapter/start.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        },
+        {
+          "print": "\n\nStep 6: Starting Rates..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/rates_trace_adapter/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/rates_trace_adapter/start.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+ID,Adapter,TradeType,Scenario,IGR,ExpectEmail,ExpectGateway,Status,Notes
+IGR4-01,Nemo,CANC,Subsequent CANC on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,Core suppress path
+IGR4-02,Gem,CANC,Subsequent CANC on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,
+IGR4-03,Rates,CANC,Subsequent CANC on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,
+IGR4-04,Nemo,MODIFY,Subsequent Mod on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,Karthik scope expand
+IGR4-05,Gem,MODIFY,Subsequent Mod on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,
+IGR4-06,Rates,MODIFY,Subsequent Mod on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,
+IGR4-07,Nemo,CORR,Subsequent Corr on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,
+IGR4-08,Gem,CORR,Subsequent Corr on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,
+IGR4-09,Rates,CORR,Subsequent Corr on non-processed NEW,IGR4,SUPPRESS,Not sent,Draft,
+IGR4-10,Nemo,CANC,Other IGR invalid cancel (not IGR4 path),Other,SEND,TBD,Draft,Positive control - still alert
+IGR4-11,Gem,CANC,Other IGR invalid cancel (not IGR4 path),Other,SEND,TBD,Draft,Positive control
+IGR4-12,Rates,CANC,Other IGR invalid cancel (not IGR4 path),Other,SEND,TBD,Draft,Positive control
+IGR4-13,All,TBD,HOLD - email vs logs/UI,IGR4,TBD,TBD,Blocked,Q2 open
+IGR4-14,All,TBD,HOLD - subsequent definition (first vs later),IGR4,TBD,TBD,Blocked,Q3 open
+IGR4-15,All,TBD,HOLD - PROD vs UAT,IGR4,TBD,TBD,Blocked,Q4 open
+IGR4-16,All,TBD,HOLD - jar drop path / build tags,IGR4,TBD,TBD,Blocked,Q5 open

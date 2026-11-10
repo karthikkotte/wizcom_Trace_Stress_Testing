@@ -1,0 +1,22 @@
+{
+  "id": "70b97908911a4fd7a6f34c02ec2709ab",
+  "event": "handshake_all_inputs_processed",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-10-28T13:18:36",
+  "from": "Cursor TRACE master",
+  "needs_reply": false,
+  "message": "HANDSHAKE -- From Cursor -- Trace Stress Testing\nAll inputs are processed.\nJSON files: 7  passed=3  failed=4\nFiles: GEM-AMO-DNR-REQ-06.json, GEM-AMO-DNR-REQ-06_1.json, GEM-AMO-DNR-REQ-07.json, GEM-AMO-DNR-REQ-07_02.json, GEM-AMO-DNR-REQ-07_03.json, Rates-AMO-DNR-REQ-08.json, Rates-AMO-DNR-REQ-09.json\nDo not re-run tests.",
+  "files": [
+    "GEM-AMO-DNR-REQ-06.json",
+    "GEM-AMO-DNR-REQ-06_1.json",
+    "GEM-AMO-DNR-REQ-07.json",
+    "GEM-AMO-DNR-REQ-07_02.json",
+    "GEM-AMO-DNR-REQ-07_03.json",
+    "Rates-AMO-DNR-REQ-08.json",
+    "Rates-AMO-DNR-REQ-09.json"
+  ],
+  "json_passed_count": 3,
+  "json_failed_count": 4,
+  "json_total": 7
+}

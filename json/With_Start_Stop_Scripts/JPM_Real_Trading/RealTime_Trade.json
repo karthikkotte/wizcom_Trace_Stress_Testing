@@ -1,0 +1,712 @@
+{
+  "testcase_id": "TS_T60_011",
+  "description": "TS UST-BOND/NOTE Tag 60 TransactTime — NEW/CORR/Reversal/CANC; YYYYMMDD-HH:MM:SS per Treasuries v2.1 §2.2 microsecond format; DeepSeek validates after steps 11, 16, 21, 25",
+  "database_credentials": [
+    {
+      "database_name": "trace_fix",
+      "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+      "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+      "username": "sa",
+      "password": "System@123"
+    },
+    {
+      "database_name": "trace_simulator",
+      "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_simulator;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+      "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+      "username": "sa",
+      "password": "System@123"
+    }
+  ],
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "linux_servers": {
+    "server_122": {
+      "host": "192.168.1.122",
+      "port": 22,
+      "username": "wizcom",
+      "password": "wizhyd"
+    },
+    "server_14": {
+      "host": "192.168.1.14",
+      "port": 22,
+      "username": "wizcom",
+      "password": "mytrace2025"
+    }
+  },
+  "ollama": {
+    "model": "deepseek-r1:14b",
+    "base_url": "http://192.168.1.43:11434",
+    "timeout": 300,
+    "quickfixj_spec_path": "md_Files_LLM/Tag60_TransactTime.md",
+    "quickfixj_developer_spec_path": "md_Files_LLM/Tag60_TransactTime.md"
+  },
+  "analysis_log_dir": "logs/TS",
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Stop trace_gateway and clear current logs",
+      "actions": [
+        {
+          "type": "sleep",
+          "seconds": 5
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 3
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/utils/removeAllLogs.sh"
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Start All the 3 Adapters",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 2: Stopping Adapters"
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/nemo_trace_adapter/stop.sh"
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/gem_trace_adapter/stop.sh"
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/rates_trace_adapter/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 60
+        },
+        {
+          "print": "\n\nStep 2: Starting Nemo..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/nemo_trace_adapter/start.sh"
+        },
+        {
+          "print": "\n\nStep 2: Starting Gem..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/gem_trace_adapter/start.sh"
+        },
+        {
+          "print": "\n\nStep 2: Starting Rates..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/rates_trace_adapter/start.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Cleanup TRACE FIX Tables (trace_fix)",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 3: Cleaning trace_fix FIX / fix_eng tables..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.fix_eng_event_log"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.fix_eng_messages"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.fix_eng_sessions"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.FIX_ExecutionReports"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_HEARTBEAT_MESSAGES"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES_LEDGER"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_SESSIONS"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_EVENT_LOG"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.FINRA_TRACE_MATCH_AUDIT"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES_LOG"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Cleanup Simulator FIX Tables",
+      "database": "trace_simulator",
+      "actions": [
+        {
+          "print": "\n\nStep 4: Cleaning simulator FIX tables..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_EVENT_LOG"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_MESSAGES_LOG"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_FIX_SESSIONS"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM dbo.TRACE_LIFECYCLE_STATE"
+        },
+        {
+          "type": "sleep",
+           "seconds": 1
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Fetch current date time",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 5: Fetching current date time and storing as current_datetime..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT SYSDATETIME() AS current_datetime, DATEADD(minute, 30, SYSDATETIME()) AS current_datetime_plus_30"
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Set BUSINESS_START_TIME = step5 datetime + 30 minutes",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 6: Updating TRACE_BUSINESS_HOURS.BUSINESS_START_TIME = SYSDATETIME()+30 min (CODE=0)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_BUSINESS_HOURS SET CODE = 1,BUSINESS_START_TIME = DATEADD(minute, 10, SYSDATETIME()) WHERE CODE = 0"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Pick Gem/Nemo/Rates JSONs — assign testcase_id/stars_trade_id + datetime(ms), run as-is",
+      "actions": [
+        {
+          "print": "\n\nStep 7: Round-robin trades across Gem → Nemo → Rates (1 each, then repeat). Assign testcase_id=stars_trade_id from datetime(ms). trades_per_adapter / --trades control count."
+        },
+        {
+          "type": "run_adapter_trade_jsons",
+          "adapters": [
+            {
+              "name": "Gem",
+              "dir": "D:/Wizcom/pythonPrograms/trace_StressTesting/json/JPM_Real_Trading/Gem"
+            },
+            {
+              "name": "Nemo",
+              "dir": "D:/Wizcom/pythonPrograms/trace_StressTesting/json/JPM_Real_Trading/Nemo"
+            },
+            {
+              "name": "Rates",
+              "dir": "D:/Wizcom/pythonPrograms/trace_StressTesting/json/JPM_Real_Trading/Rates"
+            }
+          ],
+          "assign": {
+            "testcase_id": "from_current_datetime_ms",
+            "stars_trade_id": "same_as_testcase_id",
+            "sql_datetimes": "current_datetime_ms",
+            "dt_chng_oper": "yesterday_midnight",
+            "tm_execution": "yesterday_midnight_time"
+          },
+          "trades_per_adapter": 1000,
+          "sleep_between_trades_seconds": 0,
+          "dispatch_mode": "round_robin",
+          "require_jsons": true
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Start both Simulators — Secondary (server_14)",
+      "server": "server_14",
+      "actions": [
+        {
+          "type": "log",
+          "message": "Stopping Secondary Simulator"
+        },
+        {
+          "type": "linux_command",
+          "command": "rm -f /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/nohup.out"
+        },
+        {
+          "type": "linux_command",
+          "command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/stop_secondary.sh"
+        },
+        {
+          "type": "linux_command",
+          "command": "rm -f /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/logs/simulator.log"
+        },
+        {
+          "type": "linux_command",
+          "command": "cp -RP /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/for_Automation/backup/quickfixj-server-secondary.cfg /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/quickfixj-server-secondary.cfg"
+        },
+        {
+          "type": "sleep",
+          "seconds": 2
+        },
+        {
+          "type": "log",
+          "message": "Starting Secondary Simulator"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        },
+        {
+          "type": "linux_command",
+          "command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/start_secondary.sh"
+        },
+        {
+          "type": "log",
+          "message": "Started ----------- Secondary Simulator"
+        }
+      ]
+    },
+    {
+      "step_id": "9",
+      "title": "Start both Simulators — Primary (server_122)",
+      "server": "server_122",
+      "actions": [
+        {
+          "type": "linux_command",
+          "command": "rm -f /home/wizcom/apps/trace/wizcom_testing/finra_Simulator/nohup.out"
+        },
+        {
+          "type": "sleep",
+          "seconds": 1
+        },
+        {
+          "type": "linux_command",
+          "command": "sh /home/wizcom/apps/trace/wizcom_testing/finra_Simulator/stop_primary.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        },
+        {
+          "type": "linux_command",
+          "command": "rm -f /home/wizcom/apps/trace/wizcom_testing/finra_Simulator/logs/simulator.log"
+        },
+        {
+          "type": "linux_command",
+          "command": "cp -RP /home/wizcom/apps/trace/wizcom_testing/finra_Simulator/for_Automation/backup/quickfixj-server.cfg /home/wizcom/apps/trace/wizcom_testing/finra_Simulator/quickfixj-server.cfg"
+        },
+        {
+          "type": "log",
+          "message": "Starting Primary Simulator"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        },
+        {
+          "type": "linux_command",
+          "command": "sh /home/wizcom/apps/trace/wizcom_testing/finra_Simulator/start_primary.sh"
+        },
+        {
+          "type": "log",
+          "message": "Started ----------- Primary Simulator"
+        }
+      ]
+    },
+    {
+      "step_id": "10",
+      "title": "After 5 min start Gateway",
+      "server": "server_14",
+      "actions": [
+        {
+          "type": "log",
+          "message": "Step 10: Waiting 5 minutes before starting Gateway..."
+        },
+        {
+          "type": "sleep",
+          "seconds": 100
+        },
+        {
+          "type": "log",
+          "message": "Step 10: Starting Gateway"
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/start.sh"
+        },
+        {
+          "type": "log",
+          "message": "Step 10: Gateway start issued"
+        },
+        {
+          "type": "sleep",
+          "seconds": 600
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Run FINRA Gateway multiple-session test",
+      "actions": [
+        {
+          "type": "log",
+          "message": "Step 11: Starting Session Switch (gateway_session_test.py) in background"
+        },
+        {
+          "type": "run_python",
+          "name": "session_switch",
+          "background": true,
+          "script": "D:/Wizcom/pythonPrograms/JPM/Trace/Finra_Gateway_MULTIPLE_Session_Testing/gateway_session_test.py"
+        },
+        {
+          "type": "log",
+          "message": "Step 11: Session Switch started in background (runs during step 12 load)"
+        }
+      ]
+    },
+    {
+      "step_id": "12",
+      "title": "Scheduled load from minute 32: hourly Gem/Nemo/Rates phases (balanced round-robin)",
+      "actions": [
+        {
+          "print": "\n\nStep 12: Wait 32 minutes, then run hourly paced trade phases (Gem → Nemo → Rates round-robin)."
+        },
+        {
+          "type": "run_adapter_trade_schedule",
+          "wait_before_minutes": 32,
+          "adapters": [
+            {
+              "name": "Gem",
+              "dir": "D:/Wizcom/pythonPrograms/trace_StressTesting/json/JPM_Real_Trading/Gem"
+            },
+            {
+              "name": "Nemo",
+              "dir": "D:/Wizcom/pythonPrograms/trace_StressTesting/json/JPM_Real_Trading/Nemo"
+            },
+            {
+              "name": "Rates",
+              "dir": "D:/Wizcom/pythonPrograms/trace_StressTesting/json/JPM_Real_Trading/Rates"
+            }
+          ],
+          "assign": {
+            "testcase_id": "from_current_datetime_ms",
+            "stars_trade_id": "same_as_testcase_id",
+            "sql_datetimes": "current_datetime_ms",
+            "dt_chng_oper": "yesterday_midnight",
+            "tm_execution": "yesterday_midnight_time"
+          },
+          "dispatch_mode": "round_robin",
+          "require_jsons": true,
+          "quiet_log_every": 100,
+          "write_temp": false,
+          "phases": [
+            {
+              "name": "h01_2k",
+              "trades_per_adapter": 2000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h02_1k",
+              "trades_per_adapter": 1000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h03_1k",
+              "trades_per_adapter": 1000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h04_5k",
+              "trades_per_adapter": 5000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h05_1k",
+              "trades_per_adapter": 1000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h06_1k",
+              "trades_per_adapter": 1000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h07_5k",
+              "trades_per_adapter": 5000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h08_1k",
+              "trades_per_adapter": 1000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h09_3k",
+              "trades_per_adapter": 3000,
+              "duration_seconds": 3600
+            },
+            {
+              "name": "h10_1k",
+              "trades_per_adapter": 1000,
+              "duration_seconds": 3600
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "13",
+      "title": "Stop Session Switch code",
+      "actions": [
+        {
+          "type": "log",
+          "message": "Step 13: Stopping Session Switch (gateway_session_test.py)"
+        },
+        {
+          "type": "stop_python",
+          "name": "session_switch",
+          "script": "gateway_session_test.py",
+          "continue_on_error": true
+        },
+        {
+          "type": "log",
+          "message": "Step 13: Session Switch stopped"
+        }
+      ]
+    },
+    {
+      "step_id": "14",
+      "title": "Restore TRACE_BUSINESS_HOURS to original",
+      "database": "trace_fix",
+      "actions": [
+        {
+          "print": "\n\nStep 14: Restoring TRACE_BUSINESS_HOURS to original (CODE=0, BUSINESS_START_TIME=08:00:00)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_BUSINESS_HOURS SET CODE = 0,BUSINESS_START_TIME = '08:00:00.0000000' WHERE CODE = 1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "step_id": "15",
+      "title": "Stop 3 adapters, Gateway, Primary and Secondary simulators",
+      "server": "server_14",
+      "actions": [
+        {
+          "print": "\n\nStep 15: Stopping Nemo / Gem / Rates adapters..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/nemo_trace_adapter/stop.sh"
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/gem_trace_adapter/stop.sh"
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/rates_trace_adapter/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 3
+        },
+        {
+          "print": "\n\nStep 15: Stopping Gateway..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 3
+        },
+        {
+          "print": "\n\nStep 15: Stopping Secondary Simulator (server_14)..."
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/stop_secondary.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 3
+        },
+        {
+          "print": "\n\nStep 15: Stopping Primary Simulator (server_122)..."
+        },
+        {
+          "server": "server_122",
+          "linux_command": "sh /home/wizcom/apps/trace/wizcom_testing/finra_Simulator/stop_primary.sh"
+        },
+        {
+          "type": "log",
+          "message": "Step 15: All adapters, Gateway, Primary and Secondary simulators stop issued"
+        }
+      ]
+    }
+  ]
+}

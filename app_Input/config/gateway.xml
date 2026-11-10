@@ -1,0 +1,97 @@
+<!--
+
+####################################################################################################################
+# Title		: gateway.xml
+# Copyright	: Copyright (c) 2010 Wizcom Corporation
+# Company	: Wizcom Corporation , U.S.A
+#
+# Modification History :
+#	Date 		:   Jan 10, 2015
+#	Author		:   Vamshidhar Rao Hazari
+# Description 	: 	Configuration file for STP Gateway  
+#
+#####################################################################################################################
+#####################################################################################################################
+
+-->
+
+<Gateway>
+
+	<AdminPortRangeBegin>9990</AdminPortRangeBegin>
+	<AdminPortRangeEnd>9999</AdminPortRangeEnd>
+
+
+	<FeedConnectorClasses>
+		<Class feedType="file" enabled="true">
+			<ReceiverFeedClass>com.wizcom.stp.server.gateway.handlers.file.FileMessageReceiver</ReceiverFeedClass>
+			<SenderFeedClass>com.wizcom.stp.server.gateway.handlers.file.FileMessageSender</SenderFeedClass>
+		</Class>
+
+		<Class feedType="housekeeping" enabled="true">
+			<ReceiverFeedClass>com.wizcom.stp.server.gateway.handlers.generic.GenericMsgReceiver</ReceiverFeedClass>
+			<SenderFeedClass>com.wizcom.stp.server.gateway.handlers.generic.GenericMsgSender</SenderFeedClass>
+		</Class>
+
+		<Class feedType="jmstibco" enabled="true">
+                       <ReceiverFeedClass>com.wizcom.stp.server.gateway.handlers.jms.JMSMessageReceiver</ReceiverFeedClass>
+                       <SenderFeedClass>com.wizcom.stp.server.gateway.handlers.jms.JMSMessageSender</SenderFeedClass>
+                </Class>		
+		
+		 <Class feedType="fix-tcp" enabled="true">
+                       <ReceiverFeedClass>com.wizcom.stp.server.gateway.handlers.fix.nativ.NativeFIXSocketMsgReceiver</ReceiverFeedClass>
+                       <SenderFeedClass>com.wizcom.stp.server.gateway.handlers.fix.nativ.NativeFIXSocketMsgSender</SenderFeedClass>
+                </Class>
+
+	</FeedConnectorClasses>
+
+
+	<Services>
+		 <Service type="TRACE" enabled="true"> 
+			<ConfigFileName>traceServiceConfig.xml</ConfigFileName>
+			<ConfigFilePath>./config</ConfigFilePath>
+		</Service> 
+	</Services>
+
+
+	<ShutDown required="false">
+		<ShutDownTime>10.30</ShutDownTime>
+	</ShutDown>
+
+
+	<Reset required="false">
+		<ResetTime>9.30</ResetTime>
+	</Reset>
+
+
+	<Logger>
+		<LogFileName>logger.xml</LogFileName>
+		<LogFilePath>./config</LogFilePath>
+	</Logger>
+
+	
+
+	<MailSection required="true">
+		<SMTPHost>testing.localdomain</SMTPHost>
+		<FromAddress>wizcom@localhost</FromAddress>
+		<SubjectPrepender>TRACE-GATEWAY [Gate ]:</SubjectPrepender>
+		<AdminMailList>wizcom@localhost</AdminMailList>
+		<SupportTeamMailList>wizcom@localhost</SupportTeamMailList>
+		<UserName>wizcom</UserName>
+		<Password>mytrace2025</Password>
+	</MailSection>
+
+
+	<ResponseFormat>
+		<ErrorFormat>NO ERROR FORMAT</ErrorFormat>
+	</ResponseFormat>
+
+
+	<GatewayUtils>
+		<LoggerName>stp</LoggerName>
+	</GatewayUtils>
+
+  <!--Below tag is used so Dashboard connects to STP GW Rest API-->
+
+        <X-API-Key>4e17a04b24a86209736493156676f549a3b104ce1631eaac8abb4eccac6d9308</X-API-Key>
+
+</Gateway>

@@ -1,0 +1,63 @@
+{
+  "testcase_id": "20260112-RATES-16",
+  "description": "NEW → TEACK ; CORR → WASACK ; CORR → IGR3",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='20260112-RATES-16'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='20260112-RATES-16'"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Insert Correction Trade (id_ver_fo=1)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,dt_entr_tran,athena_trd_id,id_tran_stars,id_ver_fo,stars_trade_id,id_scty_jpm,id_acc_cpty,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_trd,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,dt_entr_trd,dt_sett_ctrt,reportable,id_cpcty_trd,product_indicator,dt_eff_factor,id_spec_trade,memo,late_ind,trace_status,id_process,tm_execution,counterparty_name,is_ecn,trade_activity_code,trade_activity_date,trade_comments,market_type,yield_to_worst,spl_proc_flag,branch_seq_code,ind_no_remuneration,trader_desk,trade_source,security_symbol,dt_creation,dt_chng_oper,trade_execution_datetime,trace_status_dnr) VALUES (8,1,'C',CAST('2026-01-19 00:00:00.0000000' AS datetime2),'',1,2,'20260112-RATES-16','826802KL6',946671,'BCAP','JPMS','R','CORR','WIZU',100,'00',100000.0,17250.0,'S','N',0.956,99,'web_ope',CAST('2026-01-19 00:00:00.0000000' AS datetime2),CAST('2026-01-20 14:03:33.299' AS datetime2),'Y','P',1.0,CAST('2026-01-20 14:03:33.299' AS datetime2),NULL,NULL,NULL,'DNR',281,CAST('00:48:05.523523' AS time),'cpname','Y',4568,CAST('2026-01-20 14:03:33.299' AS datetime2),'testingca','P1',0.0,'B',NULL,'T','tradedesk','tradesource','SYMBOl',CAST('2026-01-19 00:00:00.0000000' AS datetime2),SYSDATETIME(),CAST('2026-01-20 14:03:33.299' AS datetime2),NULL)"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Trigger Correction NULL",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=NULL, product_indicator='UST_BOND', subprod_type='NOTE', dt_chng_oper=GETDATE() WHERE stars_trade_id='20260112-RATES-16' AND id_ver_fo=2"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    }
+  ]
+}

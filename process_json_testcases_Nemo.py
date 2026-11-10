@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import pyodbc
 import logging
 import re
@@ -9,11 +10,79 @@ from pathlib import Path
 from typing import Dict, List, Any, Tuple, Optional
 from datetime import datetime, timedelta
 
+_HELPER_SCRIPTS_DIR = Path(__file__).resolve().parent / "helper_Scripts"
+if _HELPER_SCRIPTS_DIR.is_dir() and str(_HELPER_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_HELPER_SCRIPTS_DIR))
+
 try:
     import paramiko
     HAS_PARAMIKO = True
 except ImportError:
     HAS_PARAMIKO = False
+
+from gateway_log_verify import (
+    execute_llm_gateway_log_summary,
+    execute_python_gateway_log_summary,
+    execute_verify_gateway_log_patterns,
+    execute_verify_gateway_logs_clean,
+)
+from linux_ssh import run_linux_command
+from windows_local_commands import execute_windows_local_command
+from notify_trace_testing_bot import emit_runner_result
+from toe_excel_result import (
+    begin_toe_excel_run,
+    record_toe_details_from_select,
+    record_toe_log_tags,
+    write_toe_excel_jk_once,
+)
+from trace_stress_logging import (
+    TeeStdout,
+    begin_per_json_case_log_session,
+    bind_session_console_log,
+    configure_dual_handlers,
+    finalize_json_case_log_folder_after_run,
+    json_testcase_run_failed,
+    emit_session_banner,
+    log_step_frame,
+    make_stars_run_id,
+    discover_json_testcase_files,
+    discover_input_testcase_files,
+    resolve_testcase_files_from_cli,
+    describe_step_actions,
+    format_json_run_plan_lines,
+    summarize_json_testcase,
+    archive_processed_testcase,
+    ensure_input_dirs,
+    peek_testcase_stars_id,
+    register_session_tee,
+    safe_stars_id_for_log_filename,
+    ensure_console_utf8,
+    set_trace_run_id,
+    suite_complete_details_log_name,
+    suite_console_log_name,
+    STRESS_INPUT_DIR,
+    STRESS_LOG_DIR_SP,
+    json_file_log_stem,
+    per_json_case_log_dir,
+)
+
+_SECURITY_TYPE_SP = "SP"
+
+try:
+    from llm_commission_validation import (
+        validate_commission_with_llm,
+        validate_transacttime_with_llm,
+        classify_commission_llm_verdict,
+        OLLAMA_BASE_URL,
+        MODEL_STAGE1,
+        DEFAULT_SPEC_PATH,
+    )
+    HAS_LLM_COMMISSION = True
+except ImportError:
+    HAS_LLM_COMMISSION = False
+    validate_commission_with_llm = None  # type: ignore[assignment]
+    validate_transacttime_with_llm = None  # type: ignore[assignment]
+    classify_commission_llm_verdict = None  # type: ignore[assignment]
 
 
 def sanitize_for_logging(text: str) -> str:
@@ -35,30 +104,10 @@ def sanitize_for_logging(text: str) -> str:
 
 
 def setup_logger(log_file_path: str) -> logging.Logger:
-    """Sets up a logger that writes to a file."""
+    """Structured log file + console, with ***_<run_id>_*** prefix (run id from set_trace_run_id)."""
     logger = logging.getLogger(__name__)
     logger.setLevel(logging.INFO)
-    
-    # Remove existing handlers to avoid duplicates
-    logger.handlers.clear()
-    
-    # Create a file handler with UTF-8 encoding
-    file_handler = logging.FileHandler(log_file_path, encoding='utf-8')
-    file_handler.setLevel(logging.INFO)
-    
-    # Create a console handler
-    console_handler = logging.StreamHandler()
-    console_handler.setLevel(logging.INFO)
-    
-    # Create a formatter
-    formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(funcName)s - %(message)s')
-    file_handler.setFormatter(formatter)
-    console_handler.setFormatter(formatter)
-    
-    # Add handlers to the logger
-    logger.addHandler(file_handler)
-    logger.addHandler(console_handler)
-    
+    configure_dual_handlers(logger, log_file_path)
     return logger
 
 
@@ -222,6 +271,55 @@ def update_sql_with_dates(sql_statement: str, midnight_yesterday: str, current_t
         return sql_statement
 
 
+def strip_invalid_trade_insert_columns(sql_statement: str) -> str:
+    """Drop columns not on trade tables (e.g. leftover template fields like dt_eff_price)."""
+    drop = {"dt_eff_price"}
+    table_match = re.search(
+        r"\bINSERT\s+INTO\s+(trace_trades(?:_athena)?)\b",
+        sql_statement,
+        re.IGNORECASE,
+    )
+    if not table_match:
+        return sql_statement
+    table_name = table_match.group(1)
+    col_match = re.search(
+        rf"INSERT\s+INTO\s+{re.escape(table_name)}\s*\(([^)]+)\)\s*VALUES",
+        sql_statement,
+        re.IGNORECASE | re.DOTALL,
+    )
+    values_match = re.search(r"VALUES\s*\((.+)\)\s*;?\s*$", sql_statement, re.IGNORECASE | re.DOTALL)
+    if not col_match or not values_match:
+        return sql_statement
+    columns = [c.strip() for c in col_match.group(1).split(",")]
+    values = parse_sql_values(values_match.group(1).rstrip(";").strip())
+    if len(columns) != len(values):
+        return sql_statement
+    kept_cols: List[str] = []
+    kept_vals: List[str] = []
+    removed: List[str] = []
+    for col, val in zip(columns, values):
+        name = col.strip().strip('"').strip("'").strip("`").strip("[]")
+        if name.lower() in drop:
+            removed.append(name)
+            continue
+        kept_cols.append(col.strip())
+        kept_vals.append(val)
+    if not removed:
+        return sql_statement
+    logger.warning(
+        sanitize_for_logging(
+            f"Stripped invalid INSERT column(s) from {table_name} SQL: {', '.join(removed)}"
+        )
+    )
+    return (
+        f"INSERT INTO {table_name} ("
+        + ",".join(kept_cols)
+        + ") VALUES ("
+        + ", ".join(kept_vals)
+        + ");"
+    )
+
+
 def extract_stars_trade_id(step: Dict[str, Any], all_steps: List[Dict[str, Any]], testcase_id: str) -> str:
     """Extracts stars_trade_id from step metadata, other steps, or derives from testcase_id."""
     # Priority 1: Check if stars_trade_id is specified in step metadata
@@ -331,56 +429,49 @@ def get_database_connection(credentials: Dict[str, str]) -> pyodbc.Connection:
         raise
 
 
-def run_linux_command(linux_credentials: Dict[str, Any], command: str, timeout: Optional[int] = 60) -> Tuple[str, str, int]:
+def _iter_fix_fields_delimited(message: str):
+    """Yield (tag_str, value_str) for FIX fields separated by SOH (^A or \\x01).
+
+    Parsing rule: split on ``^A`` (normalized from ``\\x01``). Each segment is exactly
+    one ``<tag>=<value>`` pair — i.e. every tag is preceded by a delimiter except the
+    first segment (beginning of payload), which may start with optional ``[`` from log
+    framing. This avoids false matches like ``12`` inside ``22012=``.
     """
-    Run a command on a remote Linux host via SSH. Uses paramiko.
-    Returns (stdout, stderr, exit_code).
-    """
-    if not HAS_PARAMIKO:
-        raise RuntimeError("paramiko is required for 'linux' actions. Install with: pip install paramiko")
-    host = linux_credentials.get('host', '')
-    port = int(linux_credentials.get('port', 22))
-    username = linux_credentials.get('username', '')
-    password = linux_credentials.get('password', '')
-    if not host or not username:
-        raise ValueError("linux_credentials must include 'host' and 'username'")
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    try:
-        client.connect(hostname=host, port=port, username=username, password=password or None, timeout=timeout)
-        stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
-        out = stdout.read().decode('utf-8', errors='replace')
-        err = stderr.read().decode('utf-8', errors='replace')
-        exit_code = stdout.channel.recv_exit_status()
-        return (out, err, exit_code)
-    finally:
-        client.close()
+    normalized = message.replace('\x01', '^A')
+    for part in normalized.split('^A'):
+        if not part.strip():
+            continue
+        seg = part.lstrip('[').lstrip()
+        m = re.match(r'^(\d+)=(.*)$', seg, re.DOTALL)
+        if m:
+            yield m.group(1), m.group(2)
 
 
 def _extract_fix_tag_value(message: str, tag: str) -> Optional[str]:
-    normalized = message.replace('\x01', '^A')
-    m = re.search(rf"(?:^|\^A){re.escape(tag)}=([^^\]\r\n]+)", normalized)
-    if m:
-        return m.group(1).strip()
-    m2 = re.search(rf"{re.escape(tag)}=(.*?)(?=\d{{2,5}}=|$)", normalized)
-    return m2.group(1).strip() if m2 else None
+    """Extract FIX tag value from a message with SOH/^A-delimited fields."""
+    tag = str(tag)
+    for t, v in _iter_fix_fields_delimited(message):
+        if t == tag:
+            return v.strip()
+    return None
 
 
 def _extract_fix_tag_value_last(message: str, tag: str) -> Optional[str]:
-    normalized = message.replace('\x01', '^A')
-    vals = re.findall(rf"(?:\^A|^){re.escape(tag)}=([^^\]\r\n]+)", normalized, flags=re.MULTILINE)
-    if vals:
-        return vals[-1].strip()
-    vals2 = re.findall(rf"{re.escape(tag)}=(.*?)(?=\d{{2,5}}=|$)", normalized, flags=re.DOTALL)
-    return vals2[-1].strip() if vals2 else None
+    """Extract last occurrence of FIX tag from a larger text block/window."""
+    tag = str(tag)
+    last: Optional[str] = None
+    for t, v in _iter_fix_fields_delimited(message):
+        if t == tag:
+            last = v.strip()
+    return last
 
 
 def _fetch_fix_trade_report_id(cursor: pyodbc.Cursor, stars_reference_id: str, tran_id: Any) -> Optional[str]:
     candidate_queries = [
-        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=?",
-        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=?",
-        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=?",
-        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=?",
+        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=? ORDER BY FixTradeReportID DESC",
+        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE StarsReferenceID=? AND TranID=? ORDER BY fix_trade_report_id DESC",
+        "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=? ORDER BY FixTradeReportID DESC",
+        "SELECT TOP 1 fix_trade_report_id FROM TRACE_DETAILS WHERE starsreferenceid=? AND tranid=? ORDER BY fix_trade_report_id DESC",
     ]
     for q in candidate_queries:
         try:
@@ -393,11 +484,257 @@ def _fetch_fix_trade_report_id(cursor: pyodbc.Cursor, stars_reference_id: str, t
     return None
 
 
+def _fix_trade_report_id_from_query_row(row: Any) -> Optional[str]:
+    if not isinstance(row, dict):
+        return None
+    for k in ("FixTradeReportID", "fix_trade_report_id"):
+        v = row.get(k)
+        if v is not None and str(v).strip():
+            return str(v).strip()
+    for ck, cv in row.items():
+        if str(ck).lower().replace("_", "") == "fixtradereportid":
+            if cv is not None and str(cv).strip():
+                return str(cv).strip()
+    return None
+
+
+def _fix_expected_tag_value_matches_wire(expected: Any, actual: Optional[str]) -> bool:
+    """JSON ``expected_tags`` / TRACE_DETAILS→FIX: ``Blank`` means absent or empty on wire."""
+    exp_s = str(expected).strip()
+    act_s = "" if actual is None else str(actual).strip()
+    if act_s == exp_s:
+        return True
+    if exp_s.upper() == "BLANK" and act_s == "":
+        return True
+    # Numeric soft-match (Quantity/Price/Factor formatting differences)
+    try:
+        if exp_s.upper() != "BLANK" and act_s != "" and float(exp_s) == float(act_s):
+            return True
+    except (TypeError, ValueError):
+        pass
+    return False
+
+
+def _trace_details_cell_to_fix_expected(col: str, raw: Any) -> Optional[str]:
+    """Map a TRACE_DETAILS select cell to the expected FIX wire string (or None to skip)."""
+    col_u = str(col).strip()
+    if raw is None:
+        blank_ok = {
+            "PriceOverride", "FixRPGiveUpFirmID", "ExecutionTime", "AsOf",
+            "NoRemunerationIndicator", "ATSExecutionMPID", "SpecialPriceIndicator",
+            "SpecialPriceMemo", "TradeModifier2", "TradeModifier4", "Factor",
+            "SpecialProcessingFlag", "ControlNumber",
+        }
+        if col_u in blank_ok:
+            return "Blank"
+        return None
+    s = str(raw).strip()
+    if s == "" or s.lower() == "none":
+        return "Blank"
+    if col_u == "BSIndicator":
+        side = s.upper()
+        if side == "B":
+            return "1"
+        if side == "S":
+            return "2"
+        return s
+    if col_u in ("SellerCommission", "BuyerCommission"):
+        try:
+            if float(s) == 0.0:
+                return "Blank"
+        except (TypeError, ValueError):
+            pass
+        return s
+    if col_u == "NoRemunerationIndicator":
+        return s if s else "Blank"
+    return s
+
+
+# TRACE_DETAILS → FIX tags for SP NativeFix outbound TradeCapture (validated vs wire).
+# SP uses LastPx (31) not Price (44); SecurityID (48) carries Symbol when 22=8 (not CUSIP);
+# Symbol tag 55 is typically omitted on that path.
+# TradeModifier2=22002 (ABS P/S); TradeModifier4=22004 (O=Specified Pool); SpecialProcessingFlag=22005.
+_TRACE_DETAILS_COL_TO_FIX_TAG: Dict[str, str] = {
+    "FixTradeReportID": "571",
+    "Quantity": "32",
+    "Price": "31",
+    "BSIndicator": "54",
+    "ReportingPartyCapacity": "528",
+    "NoRemunerationIndicator": "22034",
+    "Factor": "228",
+    "TradeModifier2": "22002",
+    "TradeModifier4": "22004",
+    "SpecialProcessingFlag": "22005",
+    "PriceType": "423",
+}
+
+
+def _query_results_rows_for_step(
+    query_results: Optional[Dict[str, Any]], qsid: Any
+) -> Optional[List[Any]]:
+    if query_results is None or qsid is None:
+        return None
+    sid = str(qsid)
+    rows = query_results.get(sid)
+    if rows is None:
+        try:
+            rows = query_results.get(int(sid))
+        except (TypeError, ValueError):
+            rows = None
+    if isinstance(rows, list):
+        return rows
+    return None
+
+
+def _expected_tags_from_trace_details_row(row: Dict[str, Any]) -> Dict[str, str]:
+    """Build expected_tags dict from a TRACE_DETAILS select row for FIX wire compare (SP)."""
+    out: Dict[str, str] = {}
+    if not isinstance(row, dict):
+        return out
+
+    def _row_get(name: str) -> Any:
+        if name in row:
+            return row.get(name)
+        for ck, cv in row.items():
+            if str(ck).lower() == name.lower():
+                return cv
+        return None
+
+    # Prefer Seller/Buyer commission → Tag 12 (non-zero wins; else Blank)
+    buy = _row_get("BuyerCommission")
+    sell = _row_get("SellerCommission")
+    tag12 = "Blank"
+    for cand in (sell, buy):
+        if cand is None:
+            continue
+        try:
+            if float(str(cand).strip()) != 0.0:
+                tag12 = str(cand).strip()
+                break
+        except (TypeError, ValueError):
+            if str(cand).strip() and str(cand).strip().lower() != "none":
+                tag12 = str(cand).strip()
+                break
+    out["12"] = tag12
+    out["13"] = "3" if tag12 != "Blank" else "Blank"
+
+    for col, tag in _TRACE_DETAILS_COL_TO_FIX_TAG.items():
+        raw = _row_get(col)
+        # SpecialProcessingFlag blank → FINRA default N on wire (Excel Actual / NativeFix)
+        if col == "SpecialProcessingFlag":
+            s = "" if raw is None else str(raw).strip()
+            out[str(tag)] = s if s and s.lower() != "none" else "N"
+            continue
+        exp = _trace_details_cell_to_fix_expected(col, raw)
+        if exp is not None:
+            out[str(tag)] = exp
+
+    # PriceOverride blank/null → FIX 9854=N (Excel Actual on SP DR)
+    po = _row_get("PriceOverride")
+    po_s = "" if po is None else str(po).strip()
+    if not po_s or po_s.lower() in ("none", "n"):
+        out["9854"] = "N"
+    else:
+        out["9854"] = po_s
+
+    # SP wire: 48=Symbol (SecurityIDSource 22=8); 55 omitted; CUSIP stays in XML/DB only.
+    symbol = _row_get("Symbol")
+    cusip = _row_get("CUSIP")
+    sym_s = "" if symbol is None else str(symbol).strip()
+    cus_s = "" if cusip is None else str(cusip).strip()
+    if sym_s and sym_s.lower() != "none":
+        out["48"] = sym_s
+        out["55"] = "Blank"
+        out["22"] = "8"
+    elif cus_s and cus_s.lower() != "none":
+        out["48"] = cus_s
+        out["55"] = "Blank"
+        out["22"] = "1"
+    else:
+        out["48"] = "Blank"
+        out["55"] = "Blank"
+
+    # Price is LastPx (31) on SP outbound — never expect classic Price tag 44.
+    out["44"] = "Blank"
+    return out
+
+
+def _query_step_row_index(action: Dict[str, Any], n_rows: int) -> int:
+    if n_rows <= 0:
+        return 0
+    try:
+        ri = int(action.get("query_step_row", 0) or 0)
+    except (TypeError, ValueError):
+        ri = 0
+    return max(0, min(ri, n_rows - 1))
+
+
+def _resolve_fix_trade_report_id_for_verify(
+    action: Dict[str, Any],
+    cursor: pyodbc.Cursor,
+    query_results: Optional[Dict[str, Any]],
+    *,
+    stars_reference_id: str,
+    id_ver_fo: Any,
+    use_fix_trade_report_id: bool,
+) -> Optional[str]:
+    raw = action.get("fix_trade_report_id")
+    if raw is not None and str(raw).strip():
+        return str(raw).strip()
+    qsid = action.get("query_step_id")
+    if qsid is not None and query_results is not None:
+        sid = str(qsid)
+        rows = query_results.get(sid)
+        if rows is None:
+            try:
+                rows = query_results.get(int(sid))
+            except (TypeError, ValueError):
+                rows = None
+        if isinstance(rows, list) and rows:
+            ri = _query_step_row_index(action, len(rows))
+            got = _fix_trade_report_id_from_query_row(rows[ri])
+            if got:
+                return got
+    if use_fix_trade_report_id and id_ver_fo is not None:
+        return _fetch_fix_trade_report_id(cursor, str(stars_reference_id), id_ver_fo)
+    return None
+
+
+def _sort_steps_for_execution(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Sort steps for execution when any step defines ``execution_order``; else preserve JSON order."""
+
+    def _rank(step: Dict[str, Any]) -> int:
+        eo = step.get("execution_order")
+        if eo is not None and str(eo).strip() != "":
+            try:
+                return int(eo)
+            except (TypeError, ValueError):
+                pass
+        raw = step.get("step_id")
+        if raw is None or str(raw).strip() == "":
+            return 1 << 30
+        s = str(raw).strip()
+        if s.isdigit():
+            return int(s)
+        m = re.match(r"^(\d+)", s)
+        if m:
+            return int(m.group(1))
+        return 1 << 29
+
+    if not isinstance(steps, list):
+        return []
+    if not any(isinstance(s, dict) and "execution_order" in s for s in steps):
+        return list(steps)
+    return sorted(steps, key=lambda s: (_rank(s), str(s.get("step_id") or "")))
+
+
 def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str, step_id: str,
                    midnight_yesterday: str = None, current_timestamp: str = None,
                    query_results: Optional[Dict] = None, json_filename: str = '',
                    linux_credentials: Optional[Dict[str, Any]] = None,
-                   linux_output: Optional[Dict[str, Dict[str, Any]]] = None) -> Optional[List[Dict]]:
+                   linux_output: Optional[Dict[str, Dict[str, Any]]] = None,
+                   run_state: Optional[Dict[str, Any]] = None,
+                   ollama_config: Optional[Dict[str, Any]] = None) -> Optional[List[Dict]]:
     """Executes a single action from the JSON. Returns query results for SELECT statements."""
     action_type = action.get('type', '')
     # Normalize alternate JSON keys for Linux/print (e.g. "print": "msg" or "linux_command": "cmd")
@@ -408,6 +745,8 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             cmd = action.get('linux_command')
             if isinstance(cmd, str) and cmd.strip():
                 action_type = 'linux'
+        elif action.get('windows_command') or action.get('windows_bat'):
+            action_type = 'windows'
     
     # Create prefix for log messages with JSON filename
     log_prefix = f"[{json_filename} - {testcase_id}]" if json_filename else f"[{testcase_id}]"
@@ -428,6 +767,7 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 # Update SQL statement with dynamic dates if provided
                 if midnight_yesterday and current_timestamp:
                     statement = update_sql_with_dates(statement, midnight_yesterday, current_timestamp)
+                statement = strip_invalid_trade_insert_columns(statement)
                 
                 logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Executing SQL: {statement}"))
                 cursor.execute(statement)
@@ -485,16 +825,20 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 # Store results for assert to use
                 if query_results is not None:
                     query_results[step_id] = results
+
+                record_toe_details_from_select(run_state, results)
                 
                 # Print results for visibility
                 if results:
                     print(f"{log_prefix} Step {step_id}: Results:")
                     for i, row in enumerate(results, 1):
                         print(f"  Row {i}: {row}")
+                        logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Row {i}: {row}"))
                 else:
                     print(f"{log_prefix} Step {step_id}: Results: (no records)")
                     if columns:
                         print(f"  Columns: {columns}")
+                        logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Columns: {columns}"))
                 
                 return results
             except pyodbc.Error as e:
@@ -502,7 +846,7 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 raise
         return None
     
-    elif action_type == 'assert':
+    elif action_type in ('assert', 'compare'):
         column = action.get('column', '')
         expected = action.get('expected', '')
         result_type = action.get('result', 'PASS_IF_MATCH_ELSE_FAIL')
@@ -511,8 +855,8 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             error_msg = f"{log_prefix} Step {step_id}: No query results available for assertion"
             logger.error(sanitize_for_logging(error_msg))
             print(f"❌ {error_msg}")
-            if result_type == 'PASS_IF_MATCH_ELSE_FAIL':
-                raise AssertionError(error_msg)
+            if run_state is not None:
+                run_state['has_failures'] = True
             return None
         
         results = query_results[step_id]
@@ -521,8 +865,8 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             error_msg = f"{log_prefix} Step {step_id}: No rows returned for assertion on column '{column}'"
             logger.error(sanitize_for_logging(error_msg))
             print(f"❌ {error_msg}")
-            if result_type == 'PASS_IF_MATCH_ELSE_FAIL':
-                raise AssertionError(error_msg)
+            if run_state is not None:
+                run_state['has_failures'] = True
             return None
         
         # Check first row (or all rows if needed)
@@ -534,22 +878,37 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 actual_value = row[column]
                 actual_values.append(actual_value)
                 # Convert to string for comparison if needed
-                if str(actual_value).strip() == str(expected).strip():
+                act_s = "None" if actual_value is None else str(actual_value).strip()
+                exp_s = str(expected).strip()
+                if act_s == exp_s:
                     passed = True
                     break
+                # TRACE_DETAILS often stores blanks as '' — treat as None / Blank
+                if act_s == "" and exp_s.lower() in ("none", "blank", ""):
+                    passed = True
+                    break
+                if act_s.lower() in ("none",) and exp_s == "":
+                    passed = True
+                    break
+                # Numeric soft-match (TRACE_DETAILS Quantity/Price decimal formatting)
+                try:
+                    if exp_s.lower() not in ("none", "blank", "") and act_s not in ("",) and float(act_s) == float(exp_s):
+                        passed = True
+                        break
+                except (TypeError, ValueError):
+                    pass
         
         if passed:
-            success_msg = f"{log_prefix} Step {step_id}: ✅ ASSERT PASSED - Column '{column}' = '{expected}'"
+            success_msg = f"{log_prefix} Step {step_id}: PASS - Column '{column}' matched expected '{expected}'"
             logger.info(sanitize_for_logging(success_msg))
             print(success_msg)
         else:
             actual_str = ', '.join([str(v) for v in actual_values]) if actual_values else 'N/A'
-            error_msg = f"{log_prefix} Step {step_id}: ❌ ASSERT FAILED - Column '{column}' expected '{expected}' but got '{actual_str}'"
+            error_msg = f"{log_prefix} Step {step_id}: FAIL - Column '{column}' expected '{expected}' but got '{actual_str}'"
             logger.error(sanitize_for_logging(error_msg))
             print(error_msg)
-            
-            if result_type == 'PASS_IF_MATCH_ELSE_FAIL':
-                raise AssertionError(error_msg)
+            if run_state is not None:
+                run_state['has_failures'] = True
         
         return None
     
@@ -593,6 +952,11 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             if timeout_sec is None:
                 timeout_sec = 15
             logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Running in background (start-and-exit)"))
+        if timeout_sec is None and any(
+            tok in command.lower()
+            for tok in ("start.sh", "start_secondary.sh", "start_primary.sh")
+        ):
+            timeout_sec = 120
         try:
             logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Running on host: {command}"))
             print(f"{log_prefix} Step {step_id}: Running: {command}")
@@ -603,6 +967,18 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 print(f"{log_prefix} Step {step_id}: stdout: {stdout.strip()[:500]}")
             if stderr.strip():
                 logger.warning(sanitize_for_logging(f"{log_prefix} Step {step_id}: stderr: {stderr.strip()[:500]}"))
+            combined = f"{stdout}\n{stderr}"
+            is_start = any(
+                tok in command.lower()
+                for tok in ("start.sh", "start_secondary.sh", "start_primary.sh")
+            )
+            if is_start and ("START_FAILED" in combined or exit_code != 0):
+                msg = (
+                    f"{log_prefix} Step {step_id}: linux start failed "
+                    f"exit_code={exit_code}"
+                )
+                logger.error(sanitize_for_logging(msg))
+                raise RuntimeError(msg + f"\nstdout/stderr:\n{combined[:2000]}")
             if exit_code != 0:
                 logger.warning(sanitize_for_logging(f"{log_prefix} Step {step_id}: exit_code={exit_code}"))
         except Exception as e:
@@ -616,29 +992,77 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             raise
         return None
 
+    elif action_type == 'windows':
+        execute_windows_local_command(
+            action,
+            log_prefix=log_prefix,
+            step_id=step_id,
+            logger=logger,
+            sanitize_for_logging=sanitize_for_logging,
+        )
+        return None
+
     elif action_type == 'verify_fix_tags':
+        from tag60_transacttime_verify import compare_tag60_expected_tags, resolve_tag60_verify_action
+
+        tag60_only = bool(action.get("tag60_only"))
+        if tag60_only or action.get("tag60_et_to_utc"):
+            action = resolve_tag60_verify_action(action)
         if not linux_credentials:
             error_msg = f"{log_prefix} Step {step_id}: verify_fix_tags requires linux_credentials in JSON"
             logger.error(sanitize_for_logging(error_msg))
             print(f"❌ {error_msg}")
             raise ValueError(error_msg)
-        log_file = action.get('log_file') or "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway/logs/trace-service.log"
+        log_file = action.get('log_file') or "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log"
         search_text = action.get('search_text') or "FIXTransformation:192"
         required_substrings = action.get('required_substrings') or []
-        tags = action.get('tags') or ["80", "32"]
+        compare_trace_to_fix = bool(action.get("compare_trace_details_to_fix"))
+        tags = list(action.get('tags') or (["60"] if tag60_only else ["80", "32"]))
+        if compare_trace_to_fix:
+            for _t in (
+                "12", "13", "22", "31", "32", "44", "48", "54", "55", "228", "423", "528",
+                "571", "9854", "22002", "22004", "22005", "22034",
+            ):
+                if _t not in tags:
+                    tags.append(_t)
+        et_pre = action.get("expected_tags") or {}
+        if isinstance(et_pre, dict):
+            for _ek in et_pre:
+                sk = str(_ek).strip()
+                if sk and sk not in tags:
+                    tags.append(sk)
         sender_tag = str(action.get('sender_tag', '49'))
         sender_not_equals = str(action.get('sender_not_equals', 'FNRA'))
         use_fix_trade_report_id = bool(action.get('use_fix_trade_report_id', False))
-        tail_lines = int(action.get('tail_lines', 5000))
+        from verify_fix_log_scope import (
+            DEFAULT_REQUIRED_SUBSTRING_CONTEXT_LINES_AFTER,
+            DEFAULT_REQUIRED_SUBSTRING_CONTEXT_LINES_BEFORE,
+            DEFAULT_TAG_EXTRACTION_WINDOW_LINES_AFTER,
+            DEFAULT_TAG_EXTRACTION_WINDOW_LINES_BEFORE,
+            DEFAULT_TRADE_CAPTURE_ANCHOR_RADIUS_LINES,
+            DEFAULT_VERIFY_TAIL_LINES,
+            collect_trade_capture_fnra_candidates,
+            join_log_window_excluding_received,
+            line_is_received_response_message,
+            resolve_strict_trade_capture_fnra,
+            trade_capture_candidate_matches_fix_report_id,
+        )
+
+        tail_lines = int(action.get('tail_lines', DEFAULT_VERIFY_TAIL_LINES))
         timeout_sec = int(action.get('timeout', 60))
 
         id_ver_fo = action.get('id_ver_fo')
         stars_reference_id = action.get('stars_reference_id', testcase_id)
-        fix_trade_report_id = None
-        if use_fix_trade_report_id and id_ver_fo is not None:
-            fix_trade_report_id = _fetch_fix_trade_report_id(cursor, str(stars_reference_id), id_ver_fo)
-            if fix_trade_report_id:
-                required_substrings = list(required_substrings) + [fix_trade_report_id]
+        fix_trade_report_id = _resolve_fix_trade_report_id_for_verify(
+            action,
+            cursor,
+            query_results,
+            stars_reference_id=str(stars_reference_id),
+            id_ver_fo=id_ver_fo,
+            use_fix_trade_report_id=use_fix_trade_report_id,
+        )
+        if fix_trade_report_id:
+            required_substrings = list(required_substrings) + [fix_trade_report_id]
 
         command = f"tail -n {tail_lines} {log_file}"
         stdout, stderr, exit_code = run_linux_command(linux_credentials, command, timeout=timeout_sec)
@@ -649,54 +1073,374 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             raise RuntimeError(err)
 
         lines = stdout.splitlines()
-        indexed_candidates = [(i, ln) for i, ln in enumerate(lines) if search_text in ln]
-        if not indexed_candidates:
-            fallback_search = str(action.get('fallback_search_text', 'TradeCaptureReport to be sent is'))
-            indexed_candidates = [(i, ln) for i, ln in enumerate(lines) if fallback_search in ln]
+
+        strict_trade_capture_fnra = resolve_strict_trade_capture_fnra(action, log_file, search_text)
+
+        req_ctx_before = int(
+            action.get(
+                "required_substring_context_lines_before",
+                DEFAULT_REQUIRED_SUBSTRING_CONTEXT_LINES_BEFORE,
+            )
+        )
+        req_ctx_after = int(
+            action.get(
+                "required_substring_context_lines_after",
+                DEFAULT_REQUIRED_SUBSTRING_CONTEXT_LINES_AFTER,
+            )
+        )
+        win_b = int(
+            action.get("log_window_lines_before", DEFAULT_TAG_EXTRACTION_WINDOW_LINES_BEFORE)
+        )
+        win_a = int(
+            action.get("log_window_lines_after", DEFAULT_TAG_EXTRACTION_WINDOW_LINES_AFTER)
+        )
+
+        if strict_trade_capture_fnra:
+            trade_sentinel = str(
+                action.get("trade_capture_sentinel") or "TradeCaptureReport to be sent is"
+            )
+            dest_substr = str(action.get("fix_dest_compid_substring") or "56=FNRA")
+            anchor_radius = int(
+                action.get(
+                    "trade_capture_anchor_radius_lines",
+                    DEFAULT_TRADE_CAPTURE_ANCHOR_RADIUS_LINES,
+                )
+            )
+            indexed_candidates = collect_trade_capture_fnra_candidates(
+                lines,
+                trade_capture_sentinel=trade_sentinel,
+                dest_compid_substring=dest_substr,
+                anchor_search_text=str(search_text).strip() or None,
+                anchor_radius_lines=anchor_radius,
+            )
+        else:
+            indexed_candidates = [
+                (i, ln)
+                for i, ln in enumerate(lines)
+                if search_text in ln and not line_is_received_response_message(ln)
+            ]
+            if not indexed_candidates:
+                fallback_search = str(
+                    action.get("fallback_search_text", "TradeCaptureReport to be sent is")
+                )
+                indexed_candidates = [
+                    (i, ln)
+                    for i, ln in enumerate(lines)
+                    if fallback_search in ln and not line_is_received_response_message(ln)
+                ]
         if required_substrings:
             filtered_candidates = []
             for i, ln in indexed_candidates:
-                start = max(0, i - 3)
-                end = min(len(lines), i + 7)
-                ctx = "\n".join(lines[start:end])
+                start = max(0, i - req_ctx_before)
+                end = min(len(lines), i + req_ctx_after)
+                ctx = join_log_window_excluding_received(lines, start, end)
                 if all(str(sub) in ctx for sub in required_substrings):
                     filtered_candidates.append((i, ln))
             indexed_candidates = filtered_candidates
         indexed_candidates = [
-            (i, ln) for i, ln in indexed_candidates
-            if (_extract_fix_tag_value(ln, sender_tag) or "").strip().upper() != sender_not_equals.upper()
+            (i, ln)
+            for i, ln in indexed_candidates
+            if not line_is_received_response_message(ln)
+            and (_extract_fix_tag_value(ln, sender_tag) or "").strip().upper()
+            != sender_not_equals.upper()
         ]
+        if fix_trade_report_id:
+            rid_s = str(fix_trade_report_id).strip()
+            if rid_s:
+                narrowed_571 = [
+                    (i, ln)
+                    for i, ln in indexed_candidates
+                    if trade_capture_candidate_matches_fix_report_id(lines, i, rid_s)
+                ]
+                if narrowed_571:
+                    indexed_candidates = narrowed_571
+
+        logger.info(
+            sanitize_for_logging(
+                f"{log_prefix} Step {step_id}: verify_fix_tags candidates={len(indexed_candidates)} search={search_text!r}"
+            )
+        )
+        if not indexed_candidates:
+            logger.warning(
+                sanitize_for_logging(
+                    f"{log_prefix} Step {step_id}: verify_fix_tags no matching lines "
+                    f"(strict_fnra={strict_trade_capture_fnra}, tail_lines={tail_lines}). "
+                    f"trace-gateway.log + TRADE RESPONSE: use verify_trade_capture_outbound_fnra_only=false "
+                    f"or leave unset for auto-detect; increase tail_lines if needed."
+                )
+            )
 
         extracted = {str(tag): None for tag in tags}
+        fix_line = ""
+        window = ""
         if indexed_candidates:
             line_index, fix_line = indexed_candidates[-1]
-            if "TradeCaptureReport to be sent is" not in fix_line:
+            if (not strict_trade_capture_fnra) and "TradeCaptureReport to be sent is" not in fix_line:
                 start = max(0, line_index - 2)
                 end = min(len(lines), line_index + 8)
                 for j in range(start, end):
-                    if "TradeCaptureReport to be sent is" in lines[j]:
+                    if (
+                        "TradeCaptureReport to be sent is" in lines[j]
+                        and not line_is_received_response_message(lines[j])
+                    ):
                         line_index, fix_line = j, lines[j]
                         break
             for t in tags:
                 k = str(t)
                 extracted[k] = _extract_fix_tag_value(fix_line, k)
-            start = max(0, line_index - 120)
-            end = min(len(lines), line_index + 21)
-            window = "\n".join(lines[start:end])
+            start = max(0, line_index - win_b)
+            end = min(len(lines), line_index + win_a)
+            window = join_log_window_excluding_received(lines, start, end)
             for t in tags:
                 k = str(t)
                 if extracted.get(k) is None:
                     extracted[k] = _extract_fix_tag_value_last(window, k)
-                if extracted.get(k) is None:
-                    extracted[k] = _extract_fix_tag_value_last(stdout, k)
+            if not strict_trade_capture_fnra:
+                for t in tags:
+                    k = str(t)
+                    if extracted.get(k) is None:
+                        extracted[k] = _extract_fix_tag_value_last(stdout, k)
             if not fix_trade_report_id:
-                fix_trade_report_id = _extract_fix_tag_value_last(window, "571") or _extract_fix_tag_value_last(fix_line, "571")
+                fix_trade_report_id = _extract_fix_tag_value_last(fix_line, "571") or _extract_fix_tag_value_last(
+                    window, "571"
+                )
         else:
             print(f"{log_prefix} Step {step_id}: No matching line found, continuing with NOT found values")
 
         tags_msg = ", ".join([f"{k}={v if v is not None else 'NOT found'}" for k, v in extracted.items()])
         print(f"{log_prefix} Step {step_id}: FixTradeReportID={fix_trade_report_id or 'NOT found'} | {tags_msg}")
         logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: verify_fix_tags -> FixTradeReportID={fix_trade_report_id or 'NOT found'} | {tags_msg}"))
+        exp_compare = {str(k): v for k, v in extracted.items()}
+        # Ensure every expected_tags / TRACE_DETAILS-mapped key is present for compare
+        if indexed_candidates:
+            for _ek in list((action.get("expected_tags") or {}).keys()):
+                sk = str(_ek).strip()
+                if sk and (exp_compare.get(sk) is None or str(exp_compare.get(sk) or "").strip() == ""):
+                    exp_compare[sk] = _extract_fix_tag_value_last(window, sk) or _extract_fix_tag_value(
+                        fix_line, sk
+                    )
+        if tag60_only and action.get("tag60_et_to_utc") and action.get("expected_tags"):
+            _t60_pass, _t60_mis, verdict_msg = compare_tag60_expected_tags(action, exp_compare)
+            print(verdict_msg)
+            logger.info(sanitize_for_logging(verdict_msg))
+            if _t60_mis and run_state is not None:
+                detail = "; ".join(f"{k}: expected={exp}, actual={act}" for k, exp, act in _t60_mis)
+                run_state["has_failures"] = True
+                run_state.setdefault("python_failed", []).append(
+                    f"step {step_id} verify_fix_tags: FIX tag mismatch -> {detail}"
+                )
+            elif run_state is not None:
+                run_state.setdefault("python_passed", []).append(
+                    f"step {step_id} verify_fix_tags: tm_execution Tag 60 PASS"
+                )
+
+        expected_tags: Dict[str, Any] = {}
+        if isinstance(action.get("expected_tags"), dict):
+            expected_tags.update({str(k): v for k, v in action["expected_tags"].items()})
+        if compare_trace_to_fix:
+            rows = _query_results_rows_for_step(query_results, action.get("query_step_id") or step_id)
+            if rows:
+                ri = _query_step_row_index(action, len(rows))
+                qrow = rows[ri]
+                if isinstance(qrow, dict):
+                    from_db = _expected_tags_from_trace_details_row(qrow)
+                    # TRACE_DETAILS row is source of truth; explicit expected_tags win on conflict
+                    expected_tags = {**from_db, **expected_tags}
+                    print(
+                        f"{log_prefix} Step {step_id}: compare_trace_details_to_fix "
+                        f"built {len(from_db)} expected FIX tags from TRACE_DETAILS row[{ri}]"
+                    )
+                    logger.info(
+                        sanitize_for_logging(
+                            f"{log_prefix} Step {step_id}: compare_trace_details_to_fix "
+                            f"from_db_tags={from_db}"
+                        )
+                    )
+            else:
+                logger.warning(
+                    sanitize_for_logging(
+                        f"{log_prefix} Step {step_id}: compare_trace_details_to_fix set but "
+                        f"no query rows for query_step_id={action.get('query_step_id') or step_id}"
+                    )
+                )
+
+        if expected_tags and not (tag60_only and action.get("tag60_et_to_utc")):
+            for sk in list(expected_tags.keys()):
+                if sk not in exp_compare or exp_compare.get(sk) is None:
+                    if indexed_candidates:
+                        exp_compare[sk] = _extract_fix_tag_value_last(window, sk) or _extract_fix_tag_value(
+                            fix_line, sk
+                        )
+                    else:
+                        exp_compare.setdefault(sk, None)
+            mismatches = []
+            for k, expected in expected_tags.items():
+                key = str(k)
+                actual = exp_compare.get(key)
+                if _fix_expected_tag_value_matches_wire(expected, actual):
+                    continue
+                mismatches.append((key, expected, actual))
+            if mismatches:
+                detail = "; ".join(
+                    f"{k}: expected={exp}, actual={act}" for k, exp, act in mismatches
+                )
+                err = f"{log_prefix} Step {step_id}: FAIL - FIX tag expectation mismatch -> {detail}"
+                logger.error(sanitize_for_logging(err))
+                print(err)
+                if run_state is not None:
+                    run_state["has_failures"] = True
+                    run_state.setdefault("python_failed", []).append(
+                        f"step {step_id} verify_fix_tags: FIX tag mismatch -> {detail}"
+                    )
+            else:
+                ok_msg = (
+                    f"{log_prefix} Step {step_id}: PASS - Expected FIX tags matched "
+                    f"({', '.join(sorted(expected_tags.keys(), key=lambda z: (int(z) if str(z).isdigit() else 999, str(z))))})"
+                )
+                logger.info(sanitize_for_logging(ok_msg))
+                print(ok_msg)
+                if run_state is not None:
+                    run_state.setdefault("python_passed", []).append(
+                        f"step {step_id} verify_fix_tags: expected_tags matched "
+                        f"({', '.join(sorted(expected_tags.keys()))})"
+                    )
+        record_toe_log_tags(
+            run_state,
+            tran_id=action.get("id_ver_fo"),
+            fix_trade_report_id=str(fix_trade_report_id).strip() if fix_trade_report_id else None,
+            tag60=extracted.get("60") if isinstance(extracted, dict) else None,
+            tag1015=extracted.get("1015") if isinstance(extracted, dict) else None,
+        )
+        return None
+
+    elif action_type == 'verify_gateway_log_patterns':
+        execute_verify_gateway_log_patterns(
+            action,
+            linux_credentials=linux_credentials,
+            log_prefix=log_prefix,
+            step_id=step_id,
+            logger=logger,
+            sanitize_for_logging=sanitize_for_logging,
+            run_linux_command=run_linux_command,
+            run_state=run_state,
+        )
+        return None
+
+    elif action_type == 'verify_gateway_logs_clean':
+        execute_verify_gateway_logs_clean(
+            action,
+            linux_credentials=linux_credentials,
+            log_prefix=log_prefix,
+            step_id=step_id,
+            logger=logger,
+            sanitize_for_logging=sanitize_for_logging,
+            run_linux_command=run_linux_command,
+            run_state=run_state,
+        )
+        return None
+
+    elif action_type == 'python_gateway_log_summary':
+        execute_python_gateway_log_summary(
+            action,
+            testcase_id=testcase_id,
+            linux_credentials=linux_credentials,
+            log_prefix=log_prefix,
+            step_id=step_id,
+            logger=logger,
+            sanitize_for_logging=sanitize_for_logging,
+            run_linux_command=run_linux_command,
+            ollama_config=ollama_config,
+            run_state=run_state,
+        )
+        return None
+
+    elif action_type == 'llm_gateway_log_summary':
+        execute_llm_gateway_log_summary(
+            action,
+            testcase_id=testcase_id,
+            linux_credentials=linux_credentials,
+            log_prefix=log_prefix,
+            step_id=step_id,
+            logger=logger,
+            sanitize_for_logging=sanitize_for_logging,
+            run_linux_command=run_linux_command,
+            ollama_config=ollama_config,
+            run_state=run_state,
+        )
+        return None
+
+    elif action_type in ('llm_validate_commission', 'llm_validate_transacttime'):
+        if not HAS_LLM_COMMISSION:
+            error_msg = f"{log_prefix} Step {step_id}: {action_type} requires llm_commission_validation module"
+            logger.error(sanitize_for_logging(error_msg))
+            print(f"❌ {error_msg}")
+            raise ImportError(error_msg)
+        is_transacttime = action_type == 'llm_validate_transacttime'
+        trade_context = action.get('trade_context')
+        if isinstance(trade_context, dict):
+            trade_context = dict(trade_context)
+        else:
+            trade_context = {}
+        if action.get('query_step_id') and query_results is not None:
+            step_id_for_query = str(action.get('query_step_id'))
+            if step_id_for_query in query_results and query_results[step_id_for_query]:
+                rows = query_results[step_id_for_query]
+                if isinstance(rows, list) and rows:
+                    ri = _query_step_row_index(action, len(rows))
+                    qrow = rows[ri]
+                    if isinstance(qrow, dict):
+                        trade_context = {**dict(qrow), **trade_context}
+        if is_transacttime:
+            from tag60_transacttime_verify import enrich_trade_context_tag60_utc
+
+            trade_context = enrich_trade_context_tag60_utc(trade_context)
+        spec_path = action.get('spec_path')
+        path = Path(spec_path) if spec_path else DEFAULT_SPEC_PATH
+        _ollama = ollama_config or {}
+        model = action.get('model', _ollama.get('model', MODEL_STAGE1))
+        base_url = action.get('ollama_base_url', _ollama.get('base_url', OLLAMA_BASE_URL))
+        timeout_sec = int(action.get('timeout', _ollama.get('timeout', 120)))
+        llm_label = "tm_execution / Tag 60 TransactTime" if is_transacttime else "commission"
+        logger.info(sanitize_for_logging(
+            f"{log_prefix} Step {step_id}: {action_type} — LLM {llm_label} validation "
+            f"(Ollama {base_url}, model {model})"
+        ))
+        print(f"{log_prefix} Step {step_id}: {action_type} — validating {llm_label} with LLM...")
+        _validate_llm = validate_transacttime_with_llm if is_transacttime else validate_commission_with_llm
+        ok, response = _validate_llm(
+            trade_context=trade_context,
+            spec_path=path,
+            model=model,
+            base_url=base_url,
+            log_prefix=log_prefix,
+            timeout=timeout_sec,
+            logger=logger,
+            step_id=str(step_id),
+            llm_sidecar_log_dir=(
+                Path(run_state["case_log_dir"])
+                if isinstance(run_state, dict) and run_state.get("case_log_dir")
+                else STRESS_LOG_DIR_SP
+            ),
+        )
+        verdict_ok, verdict_reason = classify_commission_llm_verdict(ok, response)
+        if is_transacttime:
+            llm_line = f"{log_prefix} Step {step_id}: tm_execution Tag 60 LLM: {'PASS' if verdict_ok else 'FAIL'} — {verdict_reason}"
+            print(llm_line)
+            logger.info(sanitize_for_logging(llm_line))
+        else:
+            print(f"{log_prefix} Step {step_id}: LLM response:\n{response}")
+            logger.info(sanitize_for_logging(
+                f"{log_prefix} Step {step_id}: LLM validation completed "
+                f"(call_ok={ok}, verdict_pass={verdict_ok}, {verdict_reason})"
+            ))
+        if action.get('fail_on_reject') and ok and response and 'reject' in response.lower():
+            err = f"{log_prefix} Step {step_id}: LLM indicated REJECT - {response[:300]}"
+            logger.error(sanitize_for_logging(err))
+            raise AssertionError(err)
+        if not ok:
+            logger.warning(sanitize_for_logging(
+                f"{log_prefix} Step {step_id}: Ollama call failed: {(response or '')[:500]}"
+            ))
         return None
 
     elif action_type == 'assert_linux_output':
@@ -752,7 +1496,13 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
 
     else:
         # Provide helpful error message with supported action types
-        supported_types = ['sql', 'commit', 'rollback', 'select', 'assert', 'sleep', 'wait', 'print', 'linux', 'assert_linux_output', 'verify_fix_tags']
+        supported_types = [
+            'sql', 'commit', 'rollback', 'select', 'assert', 'compare', 'sleep', 'wait', 'print',
+            'linux', 'windows', 'assert_linux_output', 'verify_fix_tags',
+            'llm_validate_commission', 'llm_validate_transacttime',
+            'verify_gateway_log_patterns',
+            'verify_gateway_logs_clean', 'python_gateway_log_summary', 'llm_gateway_log_summary',
+        ]
         error_msg = (
             f"{log_prefix} Step {step_id}: Unknown action type '{action_type}'. "
             f"Supported types: {', '.join(supported_types)}"
@@ -767,7 +1517,9 @@ def execute_step(step: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str,
                  query_results: Optional[Dict] = None, json_filename: str = '',
                  all_steps: List[Dict[str, Any]] = None,
                  linux_credentials: Optional[Dict[str, Any]] = None,
-                 linux_output: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
+                 linux_output: Optional[Dict[str, Dict[str, Any]]] = None,
+                 run_state: Optional[Dict[str, Any]] = None,
+                 ollama_config: Optional[Dict[str, Any]] = None) -> None:
     """Executes a single step from the JSON."""
     step_id = step.get('step_id', 'unknown')
     title = step.get('title', 'Untitled Step')
@@ -777,16 +1529,31 @@ def execute_step(step: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str,
     log_prefix = f"[{json_filename} - {testcase_id}]" if json_filename else f"[{testcase_id}]"
     
     logger.info(sanitize_for_logging(f"{log_prefix} Starting Step {step_id}: {title}"))
+    action_list = describe_step_actions(actions)
+    logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id} actions: {action_list}"))
+    print(f"{log_prefix} Step {step_id} actions: {action_list}")
+    log_step_frame(
+        logger,
+        sanitize_for_logging,
+        log_prefix=log_prefix,
+        step_id=str(step_id),
+        title=str(title),
+        phase="STEP_START",
+    )
     print(f"\n{log_prefix} Starting Step {step_id}: {title}")
     
-    # Check if there's an INSERT INTO trace_trades statement in JSON actions
+    # Prefer INSERT from JSON (trace_trades or trace_trades_athena) — never invent via cursor when present
+    _INSERT_TRADE_RE = re.compile(
+        r"\bINSERT\s+INTO\s+(?:trace_trades_athena|trace_trades)\b",
+        re.IGNORECASE,
+    )
     has_insert_in_json = False
     insert_statement_from_json = None
     
     for action in actions:
         action_type = action.get('type', '').lower()
         statement = action.get('statement', '')
-        if action_type == 'sql' and statement and re.search(r'\bINSERT\s+INTO\s+trace_trades\b', statement, re.IGNORECASE):
+        if action_type == 'sql' and statement and _INSERT_TRADE_RE.search(statement):
             has_insert_in_json = True
             insert_statement_from_json = statement
             break
@@ -797,6 +1564,7 @@ def execute_step(step: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str,
             # Update SQL statement with dynamic dates if provided
             if midnight_yesterday and current_timestamp:
                 insert_statement_from_json = update_sql_with_dates(insert_statement_from_json, midnight_yesterday, current_timestamp)
+            insert_statement_from_json = strip_invalid_trade_insert_columns(insert_statement_from_json)
             
             logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Executing INSERT FROM JSON: {insert_statement_from_json[:200]}..."))
             print(f"{log_prefix} Step {step_id}: Executing INSERT FROM JSON")
@@ -825,13 +1593,25 @@ def execute_step(step: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str,
         action_type = action.get('type', '').lower()
         statement = action.get('statement', '')
         
-        # Skip INSERT INTO trace_trades statements from JSON (already executed above)
-        if action_type == 'sql' and statement and re.search(r'\bINSERT\s+INTO\s+trace_trades\b', statement, re.IGNORECASE):
+        # Skip trade INSERT statements from JSON (already executed above)
+        if action_type == 'sql' and statement and _INSERT_TRADE_RE.search(statement):
             continue
         
-        execute_action(action, cursor, testcase_id, step_id, midnight_yesterday, current_timestamp, query_results, json_filename, linux_credentials, linux_output)
+        execute_action(
+            action, cursor, testcase_id, step_id,
+            midnight_yesterday, current_timestamp, query_results, json_filename,
+            linux_credentials, linux_output, run_state, ollama_config,
+        )
     
     logger.info(sanitize_for_logging(f"{log_prefix} Completed Step {step_id}: {title}"))
+    log_step_frame(
+        logger,
+        sanitize_for_logging,
+        log_prefix=log_prefix,
+        step_id=str(step_id),
+        title=str(title),
+        phase="STEP_END",
+    )
     print(f"{log_prefix} Completed Step {step_id}: {title}\n")
 
 
@@ -851,13 +1631,19 @@ def process_json_file(json_file_path: Path) -> None:
             testcase = json.load(f)
         
         testcase_id = testcase.get('testcase_id', 'Unknown')
+        case_log_dir = per_json_case_log_dir(_SECURITY_TYPE_SP, json_file_path)
+        json_stem = json_file_log_stem(json_file_path)
         description = testcase.get('description', 'No description')
         raw_db_creds = testcase.get('database_credentials', {})
         linux_credentials = testcase.get('linux_credentials') or {}
-        steps = testcase.get('steps', [])
+        steps = _sort_steps_for_execution(testcase.get('steps', []))
 
         logger.info(sanitize_for_logging(f"Testcase ID: {testcase_id}"))
         logger.info(sanitize_for_logging(f"Description: {description}"))
+        plan = summarize_json_testcase(testcase, str(testcase_id))
+        for line in format_json_run_plan_lines(plan, json_file_path.name):
+            logger.info(sanitize_for_logging(line))
+            print(line)
         print(f"Testcase ID: {testcase_id}")
         print(f"Description: {description}")
 
@@ -886,8 +1672,27 @@ def process_json_file(json_file_path: Path) -> None:
         try:
             # Dictionary to store query results for assertions
             query_results = {}
+            safe_tid = json_stem
+            run_state = {
+                'has_failures': False,
+                'llm_runs': [],
+                'case_log_dir': str(case_log_dir),
+                'analysis_log_dir': str(case_log_dir),
+                'analysis_log_stem': json_stem,
+                'security_type': _SECURITY_TYPE_SP,
+            }
+            begin_toe_excel_run(
+                run_state,
+                json_file_path,
+                str(testcase_id),
+                logger=logger,
+                sanitize_for_logging=sanitize_for_logging,
+            )
             json_filename = json_file_path.name
             default_db_name = next(iter(creds_by_name))
+            ollama_config = dict(testcase.get('ollama') or {})
+            ollama_config.setdefault('analysis_log_dir', str(case_log_dir))
+            ollama_config.setdefault('security_type', _SECURITY_TYPE_SP)
 
             for step in steps:
                 # Resolve which database this step uses
@@ -912,7 +1717,12 @@ def process_json_file(json_file_path: Path) -> None:
                 if not step_copy.get('title') and step_copy.get('description'):
                     step_copy['title'] = step_copy['description']
 
-                execute_step(step_copy, cursor, testcase_id, midnight_yesterday, current_timestamp, query_results, json_filename, all_steps=steps, linux_credentials=linux_credentials, linux_output=linux_output)
+                execute_step(
+                    step_copy, cursor, testcase_id,
+                    midnight_yesterday, current_timestamp, query_results, json_filename,
+                    all_steps=steps, linux_credentials=linux_credentials,
+                    linux_output=linux_output, run_state=run_state, ollama_config=ollama_config,
+                )
                 cursor.close()
 
             logger.info(sanitize_for_logging(f"[{testcase_id}] All steps completed successfully"))
@@ -939,42 +1749,123 @@ def process_json_file(json_file_path: Path) -> None:
                     logger.info(sanitize_for_logging(f"[{testcase_id}] Database connection '{db_name}' closed"))
                 except Exception as ex:
                     logger.warning(sanitize_for_logging(f"[{testcase_id}] Error closing connection '{db_name}': {ex}"))
+            if 'run_state' in locals() and run_state.get('has_failures'):
+                logger.warning(
+                    sanitize_for_logging(
+                        f"[{testcase_id}] Comparison failures recorded (log folder will be renamed _Fail after close)"
+                    )
+                )
+                print(
+                    f"[{testcase_id}] Comparison failures recorded (log folder will be renamed _Fail after close)"
+                )
+            try:
+                write_toe_excel_jk_once(
+                    json_file_path,
+                    str(testcase_id),
+                    locals().get("run_state"),
+                    logger=logger,
+                    log_prefix=f"[{testcase_id}]",
+                    sanitize_for_logging=sanitize_for_logging,
+                )
+            except Exception as _toe_ex:
+                logger.warning(
+                    sanitize_for_logging(f"[{testcase_id}] TOE Excel columns J/K: {_toe_ex}")
+                )
+
+        llm_runs = (run_state.get('llm_runs') or []) if isinstance(locals().get('run_state'), dict) else []
+        if not llm_runs:
+            llm_overall = 'N/A'
+        elif all(r.get('passed') for r in llm_runs):
+            llm_overall = 'PASS'
+        else:
+            llm_overall = 'FAIL'
+        py_fail = bool(run_state.get('has_failures')) if isinstance(locals().get('run_state'), dict) else False
+        toe_write = ((locals().get("run_state") or {}).get("toe_excel_write") if isinstance(locals().get("run_state"), dict) else None) or {}
+        emit_runner_result(
+            file=json_file_path.name,
+            testcase_id=str(testcase_id),
+            python_has_failures=py_fail,
+            excel_write={"toe_excel_updated": bool(toe_write.get("excel_updated"))},
+            runner="nemo",
+        )
+        return {
+            'json_file': json_file_path.name,
+            'testcase_id': testcase_id,
+            'llm_overall': llm_overall,
+            'python_has_failures': py_fail,
+        }
     
     except json.JSONDecodeError as e:
         logger.error(f"Error parsing JSON file {json_file_path.name}: {e}")
         print(f"Error: Invalid JSON in {json_file_path.name}: {e}")
-    
+        emit_runner_result(
+            file=json_file_path.name,
+            testcase_id=json_file_path.stem,
+            python_has_failures=True,
+            error=f"invalid JSON: {e}",
+            runner="nemo",
+        )
+        return None
+
     except Exception as e:
         logger.error(f"Error processing {json_file_path.name}: {e}")
         print(f"Error processing {json_file_path.name}: {e}")
+        toe_write = {}
+        rs = locals().get("run_state") if isinstance(locals().get("run_state"), dict) else {}
+        if isinstance(rs, dict):
+            toe_write = rs.get("toe_excel_write") or {}
+        emit_runner_result(
+            file=json_file_path.name,
+            testcase_id=json_file_path.stem,
+            python_has_failures=True,
+            excel_write={"toe_excel_updated": bool(toe_write.get("excel_updated"))},
+            error=str(e),
+            runner="nemo",
+        )
+        return None
 
 
 def main():
-    """Main function to process all JSON files in the json folder."""
-    # Get current working directory
-    pwd = Path.cwd()
-    json_folder = pwd / 'json'
-    
-    # Check if json folder exists
+    """Main function to process all JSON files in the input folder."""
+    ensure_input_dirs()
+    json_folder = STRESS_INPUT_DIR
+
     if not json_folder.exists():
-        logger.error(f"JSON folder not found: {json_folder}")
-        print(f"Error: JSON folder not found at {json_folder}")
+        logger.error(f"Input folder not found: {json_folder}")
+        print(f"Error: Input folder not found at {json_folder}")
         return
-    
-    # Find all JSON files
-    json_files = list(json_folder.glob('*.json'))
-    
+
+    json_files = resolve_testcase_files_from_cli()
+
     if not json_files:
         logger.warning(f"No JSON files found in {json_folder}")
         print(f"No JSON files found in {json_folder}")
+        print("Copy JSON testcases into input/ (flat folder), then run again.")
         return
-    
-    logger.info(f"Found {len(json_files)} JSON file(s) to process")
-    print(f"\nFound {len(json_files)} JSON file(s) to process")
-    
-    # Process each JSON file
-    for json_file in sorted(json_files):
-        process_json_file(json_file)
+
+    logger.info(f"Found {len(json_files)} JSON file(s) to run (order preserved, not a folder dump)")
+    print(f"\nFound {len(json_files)} JSON file(s) to run (order preserved, not a folder dump)")
+
+    for json_file in json_files:
+        case_dir, json_stem = begin_per_json_case_log_session(
+            logger, _SECURITY_TYPE_SP, json_file
+        )
+        summary = process_json_file(json_file)
+        finalize_json_case_log_folder_after_run(
+            logger,
+            case_dir,
+            json_stem,
+            failed=json_testcase_run_failed(summary),
+        )
+        # Always archive after a run attempt (pass or fail) so input/ is consumed.
+        try:
+            if json_file.is_file():
+                archived = archive_processed_testcase(json_file)
+                logger.info(f"Archived processed file to {archived}")
+                print(f"Archived to {archived}")
+        except Exception as arch_exc:
+            logger.error(f"Could not archive {json_file.name}: {arch_exc}")
+            print(f"Warning: could not archive {json_file.name}: {arch_exc}")
     
     logger.info("All JSON files processed")
     print(f"\n{'='*60}")
@@ -983,11 +1874,39 @@ def main():
 
 
 if __name__ == "__main__":
-    # Setup logging
-    log_file = Path("logs/SP/trace-StressTesting.log")
-    log_file.parent.mkdir(parents=True, exist_ok=True)  # Create logs directory if it doesn't exist
+    ensure_console_utf8()
+    log_dir = STRESS_LOG_DIR_SP
+    log_dir.mkdir(parents=True, exist_ok=True)
+    json_folder = STRESS_INPUT_DIR
+    jfiles = resolve_testcase_files_from_cli()
+    stars0 = json_file_log_stem(jfiles[0]) if jfiles else "no_json"
+    bootstrap_dir = per_json_case_log_dir(_SECURITY_TYPE_SP, jfiles[0]) if jfiles else STRESS_LOG_DIR_SP
+    log_file = bootstrap_dir / suite_complete_details_log_name(stars0, _SECURITY_TYPE_SP)
+    console_log_file = bootstrap_dir / suite_console_log_name(stars0, _SECURITY_TYPE_SP)
+    _run_id = make_stars_run_id()
+    set_trace_run_id(_run_id)
     logger = setup_logger(str(log_file))
-    
-    # Run main function
-    main()
+    emit_session_banner(
+        logger,
+        sanitize_for_logging,
+        suite_label="Nemo (SP)",
+        run_id=_run_id,
+        main_log=log_file,
+        console_log=console_log_file,
+    )
+    original_stdout = sys.stdout
+    tee = TeeStdout(original_stdout, None)
+    tee.bind_console_path(console_log_file)
+    register_session_tee(tee)
+    sys.stdout = tee
+    try:
+        main()
+    finally:
+        sys.stdout = original_stdout
+        register_session_tee(None)
+        if tee.file_handle is not None:
+            try:
+                tee.file_handle.close()
+            except Exception:
+                pass
 

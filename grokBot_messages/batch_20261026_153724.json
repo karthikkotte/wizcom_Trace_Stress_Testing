@@ -1,0 +1,16 @@
+{
+  "id": "2a17e3f0011b4527b7d9797b9458ab91",
+  "event": "handshake_all_inputs_processed",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-10-26T15:37:24",
+  "from": "Cursor TRACE master",
+  "needs_reply": false,
+  "message": "HANDSHAKE -- From Cursor -- Trace Stress Testing\nAll inputs are processed.\nJSON files: 1  passed=0  failed=1\nFiles: Rates-AMO-DNR-REQ-07.json\nDo not re-run tests.",
+  "files": [
+    "Rates-AMO-DNR-REQ-07.json"
+  ],
+  "json_passed_count": 0,
+  "json_failed_count": 1,
+  "json_total": 1
+}

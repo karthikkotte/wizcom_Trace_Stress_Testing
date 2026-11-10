@@ -1,0 +1,276 @@
+{
+  "testcase_id": "DT-03.9_Hours",
+  "description": "TS UST-BOND/NOTE DT-03.9_Hours Forward In Hours (SP/CA/TS): NEW tm_execution=SYSDATETIME()+700ms; MODIFY-1 = SYSDATETIME()+1 hour; CANCEL copies NEW TOE; date cols today 01:00 / settlement tomorrow 23:59; Tag 60 TS wire format",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "ollama": {
+    "model": "deepseek-r1:14b",
+    "base_url": "http://192.168.1.43:11434",
+    "timeout": 300,
+    "quickfixj_spec_path": "md_Files_LLM/Tag60_TransactTime.md",
+    "quickfixj_developer_spec_path": "md_Files_LLM/Tag60_TransactTime.md"
+  },
+  "analysis_log_dir": "logs/TS",
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "print": "\n\nStep 1: Cleaning existing data..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='DT-03.9_Hours'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='DT-03.9_Hours'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Insert NEW Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 2: Inserting NEW trade..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (8,1,'C',1,'DT-03.9_Hours','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMD','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST-BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Trigger NEW Processing (tm_execution = SYSDATETIME+700ms)",
+      "actions": [
+        {
+          "print": "\n\nStep 3: Triggering NEW (date cols 01:00:00; tm_execution = SYSDATETIME()+700ms)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=NULL,dt_entr_tran=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_entr_trd=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_preparation=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_chng_oper=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_creation=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),trade_execution_datetime=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_sett_ctrt=CAST(CONVERT(char(10), DATEADD(day,1,GETDATE()), 23) + ' 23:59:00.0000000' AS datetime2),tm_execution=FORMAT(DATEADD(millisecond, 700, SYSDATETIME()), 'HH:mm:ss'), id_jpm_mpid='JPMD', product_indicator='UST-BOND', subprod_type='NOTE', is_ecn='Y', process_code='RT' WHERE stars_trade_id='DT-03.9_Hours' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Insert MODIFY-1 / CORR Trade (id_ver_fo=2)",
+      "actions": [
+        {
+          "print": "\n\nStep 8: Inserting MODIFY-1 (CORR)..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (8,1,'C',1,'DT-03.9_Hours','CORR',2,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMD','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST-BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "9",
+      "title": "Trigger MODIFY-1 — TOE = SYSDATETIME+1hour",
+      "actions": [
+        {
+          "print": "\n\nStep 9: Triggering MODIFY-1 (tm_execution = SYSDATETIME()+1 hour)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null, id_sts_trd='CORR',dt_entr_tran=(SELECT n.dt_entr_tran FROM trace_trades_athena n WHERE n.stars_trade_id='DT-03.9_Hours' AND n.id_ver_fo=1),dt_entr_trd=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_preparation=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_chng_oper=(SELECT n.dt_chng_oper FROM trace_trades_athena n WHERE n.stars_trade_id='DT-03.9_Hours' AND n.id_ver_fo=1),dt_creation=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),trade_execution_datetime=DATEADD(hour, 1, SYSDATETIME()),dt_sett_ctrt=CAST(CONVERT(char(10), DATEADD(day,1,GETDATE()), 23) + ' 23:59:00.0000000' AS datetime2),tm_execution=FORMAT(DATEADD(hour, 1, SYSDATETIME()), 'HH:mm:ss'), id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=0.00, seller_commission=0.00, id_cpty_mpid='BCAP', id_jpm_mpid='JPMD', product_indicator='UST-BOND', subprod_type='NOTE', ind_no_remuneration='N', market_type='P', is_ecn='Y', process_code='RT', pr_imnt_trd_trcy=122 WHERE stars_trade_id='DT-03.9_Hours' AND id_ver_fo=2"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "12",
+      "title": "Insert CANCEL Trade (id_ver_fo=3)",
+      "actions": [
+        {
+          "print": "\n\nStep 12: Inserting CANCEL..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (8,1,'C',1,'DT-03.9_Hours','CANC',3,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMD','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST-BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "step_id": "13",
+      "title": "Trigger CANCEL — same TOE as NEW",
+      "actions": [
+        {
+          "print": "\n\nStep 13: Triggering CANCEL with same TOE as NEW..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null, id_sts_trd='CANC',dt_entr_tran=(SELECT n.dt_entr_tran FROM trace_trades_athena n WHERE n.stars_trade_id='DT-03.9_Hours' AND n.id_ver_fo=1),dt_entr_trd=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_preparation=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),dt_chng_oper=(SELECT n.dt_chng_oper FROM trace_trades_athena n WHERE n.stars_trade_id='DT-03.9_Hours' AND n.id_ver_fo=1),dt_creation=CAST(CONVERT(char(10), GETDATE(), 23) + ' 01:00:00.0000000' AS datetime2),trade_execution_datetime=(SELECT n.trade_execution_datetime FROM trace_trades_athena n WHERE n.stars_trade_id='DT-03.9_Hours' AND n.id_ver_fo=1),dt_sett_ctrt=CAST(CONVERT(char(10), DATEADD(day,1,GETDATE()), 23) + ' 23:59:00.0000000' AS datetime2),tm_execution=(SELECT CONVERT(varchar(20), n.tm_execution) FROM trace_trades_athena n WHERE n.stars_trade_id='DT-03.9_Hours' AND n.id_ver_fo=1), id_cpcty_trd='P', id_typ_trd_stars='B', buyer_commission=0.00, seller_commission=0.00, id_cpty_mpid='BCAP', id_jpm_mpid='JPMD', product_indicator='UST-BOND', subprod_type='NOTE', ind_no_remuneration='', market_type='P', is_ecn='Y', process_code='RT',pr_imnt_trd_trcy=200 WHERE stars_trade_id='DT-03.9_Hours' AND id_ver_fo=3"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        }
+      ]
+    },
+    {
+      "step_id": "14",
+      "title": "Fetch FixTradeReportID + tm_execution for TranID = 3",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 1 d.TradeID,d.TranID,d.TradeType,d.MessageType,d.AsOf,d.TradeStatus,d.FixTradeReportID,d.ExecutionTime,d.FixTransactTime,d.TradeExecutionDateTime,d.Factor,d.Price,a.tm_execution FROM TRACE_DETAILS d INNER JOIN trace_trades_athena a ON a.stars_trade_id=d.StarsReferenceID AND a.id_ver_fo=d.TranID WHERE d.StarsReferenceID='DT-03.9_Hours' AND d.TranID=3 ORDER BY d.PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "15",
+      "title": "Python log verification after CANCEL",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: Tag 60 on CANCEL outbound (tm_execution from DB = NEW TOE ET)"
+        },
+        {
+          "type": "print",
+          "message": "TRACE_DETAILS TOE/status asserts (TranID=3) from query step 14"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "C",
+          "query_step_id": "14",
+          "match_row": {
+            "TranID": "3"
+          }
+        },
+        {
+          "type": "assert",
+          "column": "AsOf",
+          "expected": "BLANK",
+          "query_step_id": "14",
+          "match_row": {
+            "TranID": "3"
+          }
+        },
+        {
+          "type": "assert",
+          "column": "TradeType",
+          "expected": "X",
+          "query_step_id": "14",
+          "match_row": {
+            "TranID": "3"
+          }
+        },
+        {
+          "type": "assert",
+          "column": "MessageType",
+          "expected": "C",
+          "query_step_id": "14",
+          "match_row": {
+            "TranID": "3"
+          }
+        },
+        {
+          "type": "print",
+          "message": "TOE check: ExecutionTime/FixTransactTime must align with athena tm_execution (TranID=3); Tag60 verify enforces wire UTC TOE"
+        },
+        {
+          "type": "assert",
+          "column": "ExecutionTime",
+          "expected": "",
+          "equals_column": "tm_execution",
+          "compare_mode": "time",
+          "query_step_id": "14",
+          "match_row": {
+            "TranID": "3"
+          }
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "60",
+            "1015"
+          ],
+          "expected_tags": {
+            "60": "TODAY",
+            "1015": "0"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "DT-03.9_Hours",
+          "id_ver_fo": "3",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "14",
+          "tag60_only": true,
+          "tag60_et_to_utc": true,
+          "tag60_product": "TS",
+          "trade_date": "TODAY",
+          "tm_execution": "01:00:00",
+          "relax_tag13_when_no_commission": false,
+          "use_tm_execution_from_query": true,
+          "expected_1015": "0"
+        }
+      ]
+    },
+    {
+      "step_id": "16",
+      "title": "TRACE_DETAILS snapshot (all TranIDs) — TOE / status review",
+      "actions": [
+        {
+          "print": "\n\nStep 16: TRACE_DETAILS full snapshot for DT-03.9_Hours..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeID,TranID,TradeType,MessageType,AsOf,TradeStatus,FixTradeReportID,ExecutionTime,FixTransactTime,TradeExecutionDateTime,Factor,Price FROM TRACE_DETAILS WHERE StarsReferenceID='DT-03.9_Hours' ORDER BY TranID, PreparationDateTime DESC"
+        }
+      ]
+    }
+  ]
+}

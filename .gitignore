@@ -4,3 +4,10 @@ __pycache__/
 logs/
 .cursor/
 backup/
+webhook.env
+grokBot_messages/webhook.env
+
+Aug_12_Logs_Proof/
+_tmp*.py
+_watch.py
+

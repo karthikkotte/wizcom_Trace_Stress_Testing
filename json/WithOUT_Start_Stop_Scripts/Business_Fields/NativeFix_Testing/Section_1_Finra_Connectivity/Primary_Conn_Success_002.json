@@ -1,0 +1,197 @@
+{
+  "testcase_id": "Primary_Conn_Success_002",
+  "description": "FINRA primary connectivity (NativeFix) with FINRA simulator secondary stop/start. Run with Nemo, Gem, or Rates runner.",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "steps": [
+    {
+      "step_id": "-1",
+      "title": "Stop FIX simulator primary (local)",
+      "actions": [
+        {
+          "type": "windows",
+          "windows_command": "D:\\Wizcom\\pythonPrograms\\JPM\\Trace\\Fix_Simulator_Wizcom\\fix-simulator\\stop-primary.bat"
+        },
+        {
+          "type": "sleep",
+          "seconds": 10
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Start trace_gateway (SSH 192.168.1.14:22)",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/start.sh"
+        },
+        {
+          "print": "# sleep 15"
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Start FIX simulator primary (local)",
+      "actions": [
+        {
+          "type": "windows",
+          "windows_command": "D:\\Wizcom\\pythonPrograms\\JPM\\Trace\\Fix_Simulator_Wizcom\\fix-simulator\\run-primary.bat",
+          "background": true
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Start FINRA simulator secondary",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/start_secondary.sh"
+        },
+        {
+          "print": "# sleep 150"
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='Primary_Conn_Success_002'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='Primary_Conn_Success_002'"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Verify PRIMARY connectivity, LOGON, and HEARTBEAT in trace-gateway.log",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Verify trace-gateway.log: session connected, LOGON, then Received HEARTBEAT for JPMS|TS/SP/CA"
+        },
+        {
+          "type": "verify_gateway_log_patterns",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-gateway.log",
+          "tail_lines": 100000,
+          "timeout": 120,
+          "fail_on_missing": true,
+          "sending_logon": [
+            "JPMS|TS- Session Connected On Host",
+            "JPMS|TS- On next LOGOUT, Session connection will switch to Host",
+            "Sending LOGON message",
+            "JPMS|SP- Session Connected On Host",
+            "JPMS|SP- On next LOGOUT, Session connection will switch to Host",
+            "JPMS|CA- Session Connected On Host",
+            "JPMS|CA- On next LOGOUT"
+          ],
+          "received_logon": []
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        },
+        {
+          "type": "print",
+          "message": "After LOGON: verify Received HEARTBEAT (JPMS|XX-[host:port] --> ..., IP not fixed in pattern)"
+        },
+        {
+          "type": "verify_gateway_log_patterns",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-gateway.log",
+          "tail_lines": 100000,
+          "timeout": 120,
+          "fail_on_missing": true,
+          "poll_timeout_seconds": 90,
+          "poll_interval_seconds": 5,
+          "sending_logon": [],
+          "received_logon": [],
+          "line_patterns": [
+            [
+              "JPMS|CA-[",
+              "] --> Received HEARTBEAT message"
+            ],
+            [
+              "JPMS|SP-[",
+              "] --> Received HEARTBEAT message"
+            ],
+            [
+              "JPMS|TS-[",
+              "] --> Received HEARTBEAT message"
+            ]
+          ]
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Verify FNRA LOGON received (TS, SP, CA) in trace_gateway_NativeFix log",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Verify trace_gateway_NativeFix trace-service.log: Session LOGON received from FNRA for JPMS (TS, SP, CA)"
+        },
+        {
+          "type": "verify_gateway_log_patterns",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "tail_lines": 100000,
+          "timeout": 120,
+          "fail_on_missing": true,
+          "sending_logon": [],
+          "received_logon": [
+            "Session LOGON received from FNRA-[TS] for JPMS",
+            "Session LOGON received from FNRA-[SP] for JPMS",
+            "Session LOGON received from FNRA-[CA] for JPMS"
+          ]
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Stop FIX simulator primary (local)",
+      "actions": [
+        {
+          "type": "windows",
+          "windows_command": "D:\\Wizcom\\pythonPrograms\\JPM\\Trace\\Fix_Simulator_Wizcom\\fix-simulator\\stop-primary.bat"
+        },
+        {
+          "type": "sleep",
+          "seconds": 10
+        }
+      ]
+    }
+  ]
+}

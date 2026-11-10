@@ -1,0 +1,19 @@
+{
+  "id": "9f9c4719574f42a099586bbeca74d69d",
+  "event": "handshake_activate",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-10-28T13:15:06",
+  "from": "Cursor TRACE master",
+  "needs_reply": true,
+  "message": "HANDSHAKE ACTIVATE -- Hi -- From Cursor -- Trace Stress Testing\nProcessing trades from input now (5 JSON file(s)).\nQueued: GEM-AMO-DNR-REQ-06.json, GEM-AMO-DNR-REQ-06_1.json, GEM-AMO-DNR-REQ-07.json, GEM-AMO-DNR-REQ-07_02.json, GEM-AMO-DNR-REQ-07_03.json\nFirst file: GEM-AMO-DNR-REQ-06.json\nStay active until all-inputs and testcases-completed handshakes.\nDo not re-run tests.",
+  "files": [
+    "GEM-AMO-DNR-REQ-06.json",
+    "GEM-AMO-DNR-REQ-06_1.json",
+    "GEM-AMO-DNR-REQ-07.json",
+    "GEM-AMO-DNR-REQ-07_02.json",
+    "GEM-AMO-DNR-REQ-07_03.json"
+  ],
+  "first_file": "GEM-AMO-DNR-REQ-06.json",
+  "queue_len": 5
+}

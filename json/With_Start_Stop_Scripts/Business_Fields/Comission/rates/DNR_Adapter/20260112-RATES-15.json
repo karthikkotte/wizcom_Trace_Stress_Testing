@@ -1,0 +1,67 @@
+{
+  "testcase_id": "20260112-RATES-15",
+  "description": "NEW → TEACK ; CORR → WASACK ; CORR → IGR3",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='20260112-RATES-15'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='20260112-RATES-15'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Insert NEW Trade (id_ver_fo=1)",
+      "actions": [
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Trigger NEW NULL",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=NULL, product_indicator='UST_BOND', subprod_type='NOTE',id_ver_fo=2, dt_chng_oper=GETDATE() WHERE stars_trade_id='20260112-RATES-15' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    }
+  ]
+}

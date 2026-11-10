@@ -1,0 +1,547 @@
+{
+  "testcase_id": "SP_T60_003",
+  "description": "SP MBS-POOL/MBS Tag 60 TransactTime — NEW/CORR/Reversal/CANC; tm_execution with microseconds (.123456) — SP MBS-POOL/MBS must truncate or reject per spec; DeepSeek validates after steps 10, 15, 20, 24",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "ollama": {
+    "model": "deepseek-r1:14b",
+    "base_url": "http://192.168.1.43:11434",
+    "timeout": 300,
+    "quickfixj_spec_path": "md_Files_LLM/Tag60_TransactTime.md",
+    "quickfixj_developer_spec_path": "md_Files_LLM/Tag60_TransactTime.md"
+  },
+  "analysis_log_dir": "logs/SP",
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Stop trace_gateway and clear current logs",
+      "actions": [
+        {
+          "type": "sleep",
+          "seconds": 60
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 60
+        },
+        {
+          "linux_command": "cd /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs && rm -f trace-gateway.log trace-service.log"
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Cleanup existing gateway and FIX session logs",
+      "actions": [
+        {
+          "linux_command": "cd /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/fix/logs && rm -f *"
+        },
+        {
+          "linux_command": "cd /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/fix/sessioninfo && rm -f *"
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Start trace_gateway (SSH 192.168.1.14:22)",
+      "actions": [
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/start.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Start Secondary Simulator (SSH 192.168.1.14:22)",
+      "actions": [
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/start_secondary.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "print": "\n\nStep 5: Cleaning existing data..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades WHERE stars_trade_id='SP_T60_003'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='SP_T60_003'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Insert NEW Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 6: Inserting NEW trade..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'SP_T60_003','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 10
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Trigger NEW Processing",
+      "actions": [
+        {
+          "print": "\n\nStep 7: Triggering processing..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=NULL,dt_entr_trd='2026-04-15 00:00:00.0000000', tm_execution='14:30:45.0000000', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', is_ecn='Y' WHERE stars_trade_id='SP_T60_003' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Validate NEW → TEACK",
+      "actions": [
+        {
+          "print": "\n\nStep 8: Validating TEACK..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades WHERE stars_trade_id='SP_T60_003' AND id_ver_fo=1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "TEACK"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "9",
+      "title": "Fetch FixTradeReportID",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID='SP_T60_003' AND TranID=1 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "10",
+      "title": "Python Log Verification",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: capture tag 60 sent to FINRA"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "60"
+          ],
+          "expected_tags": {
+            "60": "20260415-18:30:45"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "SP_T60_003",
+          "id_ver_fo": "1",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "9",
+          "tag60_only": true,
+          "tag60_et_to_utc": true,
+          "tag60_product": "SP",
+          "trade_date": "20260415",
+          "tm_execution": "14:30:45.123456",
+          "relax_tag13_when_no_commission": false
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Wait for Log Completion",
+      "actions": [
+        {
+          "type": "sleep",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "step_id": "12",
+      "title": "Insert CORR Trade (id_ver_fo=2)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'SP_T60_003','CORR',2,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "13",
+      "title": "Trigger CORR NULL (id_ver_fo=2)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=null,ct_unt_scty_trd=2000, id_sts_trd='CORR',dt_entr_trd='2026-04-15 00:00:00.0000000',tm_execution='14:30:45.0000000', id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=0.00, seller_commission=0.00, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', ind_no_remuneration='N', market_type='P', is_ecn='Y' WHERE stars_trade_id='SP_T60_003' AND id_ver_fo=2"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        }
+      ]
+    },
+    {
+      "step_id": "14",
+      "title": "Fetch FixTradeReportID for TranID = 2",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID='SP_T60_003' AND TranID=2 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "15",
+      "title": "Python log verification after Trigger CORR NULL (id_ver_fo=2)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: capture Tag 60 on CORR outbound to FINRA"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "60"
+          ],
+          "expected_tags": {
+            "60": "20260415-18:30:45"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "SP_T60_003",
+          "id_ver_fo": "2",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "14",
+          "tag60_only": true,
+          "tag60_et_to_utc": true,
+          "tag60_product": "SP",
+          "trade_date": "20260415",
+          "tm_execution": "14:30:45.123456",
+          "relax_tag13_when_no_commission": false
+        }
+      ]
+    },
+    {
+      "step_id": "16",
+      "title": "Update Preparation date time -- so Reversal",
+      "actions": [
+        {
+          "print": "\n\nStep 19: Reversal"
+        },
+        {
+          "type": "sql",
+          "statement": "update TRACE_DETAILS set PreparationDateTime='2026-02-23 05:23:48.8770000' where StarsReferenceID='SP_T60_003'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 10
+        }
+      ]
+    },
+    {
+      "step_id": "17",
+      "title": "Insert CORR Trade -- REVERSAL (id_ver_fo=3)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'SP_T60_003','CORR',3,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "18",
+      "title": "Trigger CORR NULL (id_ver_fo=3)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=null,ct_unt_scty_trd=3000, id_sts_trd='CORR',dt_entr_trd='2026-04-15 00:00:00.0000000',tm_execution='14:30:45.0000000', id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=0.00, seller_commission=0.00, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', ind_no_remuneration='N', market_type='P', is_ecn='Y' WHERE stars_trade_id='SP_T60_003' AND id_ver_fo=3"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        }
+      ]
+    },
+    {
+      "step_id": "19",
+      "title": "Fetch FixTradeReportID for TranID = 3",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 2 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID='SP_T60_003' AND TranID=3 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "20",
+      "title": "Python log verification after Reversal (id_ver_fo=3)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check (leg 1/2): scope FIX by FixTradeReportID row 0 from step 19 — verify Tag 60 on reversal leg"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "60"
+          ],
+          "expected_tags": {
+            "60": "20260415-18:30:45"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "SP_T60_003",
+          "id_ver_fo": "3",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "19",
+          "query_step_row": 0,
+          "tag60_only": true,
+          "tag60_et_to_utc": true,
+          "tag60_product": "SP",
+          "trade_date": "20260415",
+          "tm_execution": "14:30:45.123456",
+          "relax_tag13_when_no_commission": false
+        },
+        {
+          "type": "print",
+          "message": "Python log check (leg 2/2): scope FIX by FixTradeReportID row 1 from step 19 — verify Tag 60 on reversal leg"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "60"
+          ],
+          "expected_tags": {
+            "60": "20260415-18:30:45"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "SP_T60_003",
+          "id_ver_fo": "3",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "19",
+          "query_step_row": 1,
+          "tag60_only": true,
+          "tag60_et_to_utc": true,
+          "tag60_product": "SP",
+          "trade_date": "20260415",
+          "tm_execution": "14:30:45.123456",
+          "relax_tag13_when_no_commission": false
+        }
+      ]
+    },
+    {
+      "step_id": "21",
+      "title": "Insert CANCEL (id_ver_fo=4)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'SP_T60_003','CANC',4,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 25
+        }
+      ]
+    },
+    {
+      "step_id": "22",
+      "title": "Trigger CANCEL Processing (id_ver_fo=4)",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=null,ct_unt_scty_trd=5000, id_sts_trd='CANC',dt_entr_trd='2026-04-15 00:00:00.0000000',tm_execution='14:30:45.0000000', id_cpcty_trd='P', id_typ_trd_stars='B', buyer_commission=0.00, seller_commission=0.00, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', ind_no_remuneration='', market_type='P1',pr_imnt_trd_trcy=113, is_ecn='Y' WHERE stars_trade_id='SP_T60_003' AND id_ver_fo=4"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 12
+        }
+      ]
+    },
+    {
+      "step_id": "23",
+      "title": "Fetch FixTradeReportID for TranID = 4",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT TOP 1 FixTradeReportID FROM TRACE_DETAILS WHERE StarsReferenceID='SP_T60_003' AND TranID= 4 ORDER BY PreparationDateTime DESC"
+        }
+      ]
+    },
+    {
+      "step_id": "24",
+      "title": "Python log verification after CANCEL (id_ver_fo=4)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Python log check: capture Tag 60 on CANC outbound to FINRA"
+        },
+        {
+          "type": "verify_fix_tags",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "search_text": "FIXTransformation:192",
+          "required_substrings": [],
+          "tags": [
+            "60"
+          ],
+          "expected_tags": {
+            "60": "20260415-18:30:45"
+          },
+          "sender_tag": "49",
+          "sender_not_equals": "FNRA",
+          "tail_lines": 5000,
+          "fail_on_missing": false,
+          "stars_reference_id": "SP_T60_003",
+          "id_ver_fo": "4",
+          "use_fix_trade_report_id": true,
+          "query_step_id": "23",
+          "tag60_only": true,
+          "tag60_et_to_utc": true,
+          "tag60_product": "SP",
+          "trade_date": "20260415",
+          "tm_execution": "14:30:45.123456",
+          "relax_tag13_when_no_commission": false
+        }
+      ]
+    },
+    {
+      "step_id": "25",
+      "title": "Stop trace_gateway and archive logs (StarsID suffix)",
+      "actions": [
+        {
+          "type": "sleep",
+          "seconds": 60
+        },
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/stop.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 60
+        },
+        {
+          "linux_command": "cd /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs && mv trace-gateway.log trace-gateway.log_SP_T60_003 && mv trace-service.log trace-service.log_SP_T60_003"
+        }
+      ]
+    },
+    {
+      "step_id": "26",
+      "title": "Stop Secondary Simulator",
+      "actions": [
+        {
+          "linux_command": "sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/stop_secondary.sh"
+        },
+        {
+          "type": "sleep",
+          "seconds": 40
+        }
+      ]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ This document outlines the technical requirements for reporting commissions in T
 | **12** | Commission | Price | `nnnnnn.nn` | Flat dollar amount. Required if Tag 528 = "A". |
 | **13** | CommType | Char | `3` | **3 (Absolute)** is the only valid value. Mandatory if Tag 12 is populated. |
 | **528** | OrderCapacity | Char | `A`, `P` | **A (Agency)** allows commission; **P (Principal)** prohibits it. |
-| **22034** | NoRemunerationIndicator | Char | `N`, Blank | **N** = No commission/markup. Must be **Blank** if Tag 12 is present. |
+| **22034** | NoRemunerationIndicator | Char | `N`, Blank | **N** = no remuneration (mark-up, mark-down, or commission in price). **Omitted/blank** = remuneration **is** included. Must be **Blank** if Tag 12 is present. **Treasury (TS):** full semantics and party rules in main spec **§2.9**; use/entry only for **Customer (C)** or **Affiliate (A)** contra, **not** inter-dealer (Reject **201**). |
 | **54** | Side | Char | `1`, `2` | Determines if Tag 12 is a Buyer (Side 1) or Seller (Side 2) commission. |
 
 ---
@@ -20,7 +20,8 @@ This document outlines the technical requirements for reporting commissions in T
 *   **Mutual Exclusivity:** Tag 12 (Commission) and Tag 22034 (No Remuneration Indicator) are mutually exclusive. If a commission is reported, Tag 22034 **must** be blank; otherwise, the trade will fail with **Reject Code 203**.
 *   **Reporting Perspective:** In standard trades, you can only report a commission for the side of the trade you are representing. 
 *   **Locked-In Exception:** A single report can only contain both Buyer and Seller commissions if **LockedInIndicator (Tag 22013) = "Y"**. All Locked-In trades must be reported from the **Seller's perspective** (Side 2).
-*   **Market Restrictions:** The No Remuneration Indicator ("N") is prohibited for **Primary Market** trades (CA: Tag 22016 = "P1"; SP-ABS: Tag 22002 = "P"). However, commissions in Tag 12 remain reportable for these markets if the capacity is Agency.
+*   **Market Restrictions:** The No Remuneration Indicator ("N") is prohibited for **Primary Market** trades **for CA and SP only**. **Primary vs secondary** is defined by **TradingMarketIndicator**: **P** or **P1** = primary; **S** or **S1** = secondary (CA: commonly Tag **22016**; feeds may mirror as `market_type`). Do **not** treat unrelated labels (e.g. testcase id suffix **`Prim`**) as proof of primary market. SP-ABS: Tag **22002** = `P` for primary per SP rules. **`market_type` does not apply to TS (Treasury)** — there is no `market_type` on TS; do not use CA/SP primary-market rules for TS. Commissions in Tag 12 remain reportable for primary CA/SP markets if the capacity is Agency.
+*   **Treasury (TS) — NoRemunerationIndicator (Tag 22034):** Indicates whether compensation as **mark-up, mark-down, or commission** is included **in the price**. **N** = transaction does **not** include that remuneration. **Omission** of the tag = transaction **does** include remuneration. Supported only for **Customer (`C`)** or **Affiliate (`A`)** contra parties; **not** on inter-dealer trades (**201**). See full spec **§2.9** in `comission.md`.
 *   **Counterparty Restrictions:** The No Remuneration Indicator ("N") is only supported for **Customer ("C")** and **Affiliate ("A")** trades. It is rejected if used for **Inter-dealer** trades (Reject 201).
 
 ---

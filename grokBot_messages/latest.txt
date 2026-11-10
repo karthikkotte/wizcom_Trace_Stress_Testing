@@ -1,0 +1,5 @@
+HANDSHAKE -- From Cursor -- Trace Stress Testing
+Testcases are completed.
+Excel column L: no Python Verification rows for this drop.
+JSON files: 6  passed=4  failed=2
+Do not re-run tests.

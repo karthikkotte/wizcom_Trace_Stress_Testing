@@ -1,0 +1,22 @@
+After Business Hours started :
+
+Hour 1: send 1k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 2:send 1k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 3:send 5k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 4:send 1k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 5:send 1k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 6:send 5k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 7:send 1k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 8:send 3k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 9:send 1k trades from each adapter + with proper sleep time + so flow is balanced
+
+Hour 10:send 1k trades from each adapter + with proper sleep time + so flow is balanced
+

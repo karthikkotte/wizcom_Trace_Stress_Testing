@@ -1,0 +1,276 @@
+File: c:\Users\karthik\Desktop\FIX_Config\trace-service.log_TS_T60_001
+StarsReferenceID: TS_T60_001
+Cycles: 4
+
+Legend:
+  +ms from BEGIN   = wall-clock ms since CLIENT REQUEST BEGIN
+  SQL ms           = Query execution time from log (when present)
+  EVENT            = insert logged without full SQL text
+
+====================================================================================================
+CYCLE #1  TranID=1  Type=NEW  BEGIN=03:10:22.973
+====================================================================================================
+#   Time              +ms  Op      Table                               SQL ms  Detail
+----------------------------------------------------------------------------------------------------
+1   03:10:22.987       14  SP      trace_fix.get_TRACEDETAILS               1  {call [trace_fix]..get_TRACEDETAILS(?,?,?)}
+2   03:10:23.011       38  INSERT  TRACE_DETAILS                            4  INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],
+3   03:10:23.037       64  COMMIT  TRACE_DETAILS                            -  Transaction committed
+4   03:10:23.037       64  OK      TRACE_DETAILS                            -  Trade details inserted successfully
+5   03:10:23.037       64  MARK    -                                        -  Enrich END
+6   03:10:23.037       64  MARK    -                                        -  Transform BEGIN
+7   03:10:23.062       89  FIX     FIX TCR                                  -  TradeReportID(571)=TS20260717000015:1
+8   03:10:23.095      122  COMMIT  TRACE_DETAILS                            -  Transaction committed
+9   03:10:23.096      123  XFORM   -                                       59  transform client request message
+10  03:10:23.096      123  MARK    -                                        -  Transform END
+11  03:10:23.098      125  SELECT  TRACE_DETAILS                            1  SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFla
+12  03:10:23.099      126  MARK    -                                        -  Enrich END
+13  03:10:23.115      142  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+14  03:10:23.292      319  UPDATE  TRACE_DETAILS                            1  TraceID[2026071700000033] | UPDATE TRACE_DETAILS SET ControlDate=?,ControlNumber=?,Respons
+15  03:10:23.371      398  COMMIT  TRACE_DETAILS                            -  Transaction committed
+16  03:10:23.371      398  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+17  03:10:23.371      398  XFORM   -                                       89  transform response message
+18  03:10:23.456      483  INSERT  TRACE_MATCH_AUDIT                        -  EVENT: Inserting into TRACE_MATCH_AUDIT table.....1 :MatchControlDate 20260717
+19  03:10:23.457      484  OK      TRACE_MATCH_AUDIT                        -  Inserted 1 row into TRACE_MATCH_AUDIT
+20  03:10:23.504      531  COMMIT  TRACE_DETAILS                            -  Transaction committed
+21  03:10:23.504      531  XFORM   -                                       49  transform response message
+
+--- INSERT DETAILS (table name + times) ---
+  #  Table                       Wall time      +ms BEGIN  SQL ms  Notes
+  1  TRACE_DETAILS               03:10:23.011          38       4  parameterized INSERT (bind ?); SQL_TIME logged
+      SQL: INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,Specia...
+  2  TRACE_FIX_MESSAGES          03:10:23.115         142    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  3  TRACE_FIX_MESSAGES          03:10:23.371         398    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  4  TRACE_MATCH_AUDIT           03:10:23.456         483    n/a*  event log only — typically ~1 ms wall to OK
+      EVENT: Inserting into TRACE_MATCH_AUDIT table.....1 :MatchControlDate 20260717
+
+--- INSERT SQL TIME BY TABLE (logged SQL_TIME only) ---
+  TRACE_DETAILS                  each=[4]  sum=4 ms  count=1
+
+--- CYCLE TIMING SNAPSHOT ---
+  BEGIN                              03:10:22.973
+  -> TRACE_DETAILS INSERT            +38 ms  (SQL 4 ms)
+  -> TRACE_FIX_MESSAGES           +142 ms  (no SQL_TIME)
+  -> TRACE_FIX_MESSAGES           +398 ms  (no SQL_TIME)
+  -> TRACE_MATCH_AUDIT            +483 ms  (no SQL_TIME)
+  -> TRACE_DETAILS insert OK         +64 ms
+  BEGIN -> last insert event         483 ms
+
+====================================================================================================
+CYCLE #2  TranID=2  Type=CORR/MODIFY  BEGIN=03:11:13.057
+====================================================================================================
+#   Time              +ms  Op      Table                               SQL ms  Detail
+----------------------------------------------------------------------------------------------------
+1   03:11:13.060        3  SP      trace_fix.get_TRACEDETAILS               1  {call [trace_fix]..get_TRACEDETAILS(?,?,?)}
+2   03:11:13.078       21  UPDATE  TRACE_DETAILS                            0  TraceID[2026071700000033] | UPDATE TRACE_DETAILS SET TradeType=?, TradeStatus=?, ProcessCo
+3   03:11:13.105       48  COMMIT  ?                                        -  Transaction committed
+4   03:11:13.107       50  INSERT  TRACE_DETAILS                            2  INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],
+5   03:11:13.139       82  COMMIT  TRACE_DETAILS                            -  Transaction committed
+6   03:11:13.139       82  OK      TRACE_DETAILS                            -  Trade details inserted successfully
+7   03:11:13.139       82  MARK    -                                        -  Enrich END
+8   03:11:13.139       82  MARK    -                                        -  Transform BEGIN
+9   03:11:13.140       83  FIX     FIX TCR                                  -  TradeReportID(571)=TS20260717000015:2
+10  03:11:13.172      115  COMMIT  TRACE_DETAILS                            -  Transaction committed
+11  03:11:13.172      115  XFORM   -                                       33  transform client request message
+12  03:11:13.172      115  MARK    -                                        -  Transform END
+13  03:11:13.174      117  SELECT  TRACE_DETAILS                            1  SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFla
+14  03:11:13.175      118  MARK    -                                        -  Enrich END
+15  03:11:13.177      120  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+16  03:11:13.342      285  SELECT  TRACE_DETAILS                            1  SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFla
+17  03:11:13.353      296  UPDATE  TRACE_DETAILS                            0  TraceID[2026071700000034] | UPDATE TRACE_DETAILS SET ControlDate=?,ControlNumber=?,Respons
+18  03:11:13.456      399  COMMIT  TRACE_DETAILS                            -  Transaction committed
+19  03:11:13.456      399  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+20  03:11:13.456      399  XFORM   -                                      116  transform response message
+21  03:11:13.500      443  INSERT  TRACE_MATCH_AUDIT                        -  EVENT: Inserting into TRACE_MATCH_AUDIT table.....1 :MatchControlDate 20260717
+22  03:11:13.500      443  OK      TRACE_MATCH_AUDIT                        -  Inserted 1 row into TRACE_MATCH_AUDIT
+23  03:11:13.606      549  COMMIT  TRACE_DETAILS                            -  Transaction committed
+24  03:11:13.606      549  XFORM   -                                      107  transform response message
+
+--- INSERT DETAILS (table name + times) ---
+  #  Table                       Wall time      +ms BEGIN  SQL ms  Notes
+  1  TRACE_DETAILS               03:11:13.107          50       2  parameterized INSERT (bind ?); SQL_TIME logged
+      SQL: INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,Specia...
+  2  TRACE_FIX_MESSAGES          03:11:13.177         120    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  3  TRACE_FIX_MESSAGES          03:11:13.456         399    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  4  TRACE_MATCH_AUDIT           03:11:13.500         443    n/a*  event log only — typically ~1 ms wall to OK
+      EVENT: Inserting into TRACE_MATCH_AUDIT table.....1 :MatchControlDate 20260717
+
+--- INSERT SQL TIME BY TABLE (logged SQL_TIME only) ---
+  TRACE_DETAILS                  each=[2]  sum=2 ms  count=1
+
+--- CYCLE TIMING SNAPSHOT ---
+  BEGIN                              03:11:13.057
+  -> TRACE_DETAILS INSERT            +50 ms  (SQL 2 ms)
+  -> TRACE_FIX_MESSAGES           +120 ms  (no SQL_TIME)
+  -> TRACE_FIX_MESSAGES           +399 ms  (no SQL_TIME)
+  -> TRACE_MATCH_AUDIT            +443 ms  (no SQL_TIME)
+  -> TRACE_DETAILS insert OK         +82 ms
+  BEGIN -> last insert event         443 ms
+
+====================================================================================================
+CYCLE #3  TranID=3  Type=CORR/MODIFY  BEGIN=03:11:53.123
+====================================================================================================
+#   Time              +ms  Op      Table                               SQL ms  Detail
+----------------------------------------------------------------------------------------------------
+1   03:11:53.125        2  SP      trace_fix.get_TRACEDETAILS               1  {call [trace_fix]..get_TRACEDETAILS(?,?,?)}
+2   03:11:53.145       22  UPDATE  TRACE_DETAILS                            1  TraceID[2026071700000034] | UPDATE TRACE_DETAILS SET TradeType=?, TradeStatus=?, ProcessCo
+3   03:11:53.179       56  COMMIT  ?                                        -  Transaction committed
+4   03:11:53.180       57  INSERT  TRACE_DETAILS                            1  INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],
+5   03:11:53.212       89  COMMIT  TRACE_DETAILS                            -  Transaction committed
+6   03:11:53.212       89  OK      TRACE_DETAILS                            -  Trade details inserted successfully
+7   03:11:53.214       91  INSERT  TRACE_DETAILS                            1  INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],
+8   03:11:53.246      123  COMMIT  TRACE_DETAILS                            -  Transaction committed
+9   03:11:53.246      123  OK      TRACE_DETAILS                            -  Trade details inserted successfully
+10  03:11:53.246      123  MARK    -                                        -  Enrich END
+11  03:11:53.246      123  MARK    -                                        -  Transform BEGIN
+12  03:11:53.248      125  FIX     FIX TCR                                  -  TradeReportID(571)=TS20260717000015:3
+13  03:11:53.248      125  FIX     FIX TCR                                  -  TradeReportID(571)=TS20260717000016:3
+14  03:11:53.279      156  COMMIT  TRACE_DETAILS                            -  Transaction committed
+15  03:11:53.279      156  XFORM   -                                       33  transform client request message
+16  03:11:53.279      156  MARK    -                                        -  Transform END
+17  03:11:53.281      158  SELECT  TRACE_DETAILS                            0  SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFla
+18  03:11:53.282      159  MARK    -                                        -  Enrich END
+19  03:11:53.282      159  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+20  03:11:53.354      231  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+21  03:11:53.511      388  UPDATE  TRACE_DETAILS                            1  TraceID[2026071700000035] | UPDATE TRACE_DETAILS SET ControlDate=?,ControlNumber=?,Respons
+22  03:11:53.554      431  COMMIT  TRACE_DETAILS                            -  Transaction committed
+23  03:11:53.555      432  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+24  03:11:53.555      432  XFORM   -                                       49  transform response message
+25  03:11:53.703      580  UPDATE  TRACE_DETAILS                            1  TraceID[2026071700000036] | UPDATE TRACE_DETAILS SET ControlDate=?,ControlNumber=?,Respons
+26  03:11:53.780      657  COMMIT  TRACE_DETAILS                            -  Transaction committed
+27  03:11:53.780      657  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+28  03:11:53.780      657  XFORM   -                                       91  transform response message
+29  03:11:53.850      727  INSERT  TRACE_MATCH_AUDIT                        -  EVENT: Inserting into TRACE_MATCH_AUDIT table.....2 :MatchControlDate 20260717
+30  03:11:53.851      728  OK      TRACE_MATCH_AUDIT                        -  Inserted 1 row into TRACE_MATCH_AUDIT
+31  03:11:53.964      841  COMMIT  TRACE_DETAILS                            -  Transaction committed
+32  03:11:53.964      841  XFORM   -                                      115  transform response message
+
+--- INSERT DETAILS (table name + times) ---
+  #  Table                       Wall time      +ms BEGIN  SQL ms  Notes
+  1  TRACE_DETAILS               03:11:53.180          57       1  parameterized INSERT (bind ?); SQL_TIME logged
+      SQL: INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,Specia...
+  2  TRACE_DETAILS               03:11:53.214          91       1  parameterized INSERT (bind ?); SQL_TIME logged
+      SQL: INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,Specia...
+  3  TRACE_FIX_MESSAGES          03:11:53.282         159    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  4  TRACE_FIX_MESSAGES          03:11:53.354         231    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  5  TRACE_FIX_MESSAGES          03:11:53.555         432    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  6  TRACE_FIX_MESSAGES          03:11:53.780         657    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  7  TRACE_MATCH_AUDIT           03:11:53.850         727    n/a*  event log only — typically ~1 ms wall to OK
+      EVENT: Inserting into TRACE_MATCH_AUDIT table.....2 :MatchControlDate 20260717
+
+--- INSERT SQL TIME BY TABLE (logged SQL_TIME only) ---
+  TRACE_DETAILS                  each=[1, 1]  sum=2 ms  count=2
+
+--- CYCLE TIMING SNAPSHOT ---
+  BEGIN                              03:11:53.123
+  -> TRACE_DETAILS INSERT            +57 ms  (SQL 1 ms)
+  -> TRACE_DETAILS INSERT            +91 ms  (SQL 1 ms)
+  -> TRACE_FIX_MESSAGES           +159 ms  (no SQL_TIME)
+  -> TRACE_FIX_MESSAGES           +231 ms  (no SQL_TIME)
+  -> TRACE_FIX_MESSAGES           +432 ms  (no SQL_TIME)
+  -> TRACE_FIX_MESSAGES           +657 ms  (no SQL_TIME)
+  -> TRACE_MATCH_AUDIT            +727 ms  (no SQL_TIME)
+  -> TRACE_DETAILS insert OK         +123 ms
+  BEGIN -> last insert event         727 ms
+
+====================================================================================================
+CYCLE #4  TranID=4  Type=CANCEL  BEGIN=03:12:43.200
+====================================================================================================
+#   Time              +ms  Op      Table                               SQL ms  Detail
+----------------------------------------------------------------------------------------------------
+1   03:12:43.202        2  SP      trace_fix.get_TRACEDETAILS               1  {call [trace_fix]..get_TRACEDETAILS(?,?,?)}
+2   03:12:43.216       16  UPDATE  TRACE_DETAILS                            1  TraceID[2026071700000036] | UPDATE TRACE_DETAILS SET TradeType=?, TradeStatus=?, ProcessCo
+3   03:12:43.240       40  COMMIT  ?                                        -  Transaction committed
+4   03:12:43.241       41  INSERT  TRACE_DETAILS                            1  INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],
+5   03:12:43.265       65  COMMIT  TRACE_DETAILS                            -  Transaction committed
+6   03:12:43.265       65  OK      TRACE_DETAILS                            -  Trade details inserted successfully
+7   03:12:43.265       65  MARK    -                                        -  Enrich END
+8   03:12:43.265       65  MARK    -                                        -  Transform BEGIN
+9   03:12:43.266       66  FIX     FIX TCR                                  -  TradeReportID(571)=TS20260717000016:4
+10  03:12:43.290       90  COMMIT  TRACE_DETAILS                            -  Transaction committed
+11  03:12:43.290       90  XFORM   -                                       25  transform client request message
+12  03:12:43.290       90  MARK    -                                        -  Transform END
+13  03:12:43.296       96  SELECT  TRACE_DETAILS                            1  SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFla
+14  03:12:43.297       97  MARK    -                                        -  Enrich END
+15  03:12:43.300      100  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+16  03:12:43.442      242  SELECT  TRACE_DETAILS                            1  SELECT TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFla
+17  03:12:43.448      248  UPDATE  TRACE_DETAILS                            0  TraceID[2026071700000037] | UPDATE TRACE_DETAILS SET ControlDate=?,ControlNumber=?,Respons
+18  03:12:43.532      332  COMMIT  TRACE_DETAILS                            -  Transaction committed
+19  03:12:43.532      332  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: stage Trade Capture Report (SQL text not logged)
+20  03:12:43.532      332  XFORM   -                                       91  transform response message
+21  03:12:53.300    10100  MARK    -                                        -  Enrich END
+22  03:13:03.098    19898  INSERT  TRACE_FIX_MESSAGES                       -  EVENT: Inserting [6] FIX-Amdin-Messages/Headers into TRACE_FIX_MESSAGES Table.....
+23  03:13:03.303    20103  MARK    -                                        -  Enrich END
+24  03:13:13.306    30106  MARK    -                                        -  Enrich END
+25  03:13:23.309    40109  MARK    -                                        -  Enrich END
+26  03:13:33.312    50112  MARK    -                                        -  Enrich END
+27  03:13:43.315    60115  MARK    -                                        -  Enrich END
+28  03:13:53.317    70117  MARK    -                                        -  Enrich END
+29  03:14:03.320    80120  MARK    -                                        -  Enrich END
+30  03:14:13.323    90123  MARK    -                                        -  Enrich END
+31  03:14:23.326   100126  MARK    -                                        -  Enrich END
+32  03:14:33.329   110129  MARK    -                                        -  Enrich END
+33  03:14:43.332   120132  MARK    -                                        -  Enrich END
+34  03:14:53.337   130137  MARK    -                                        -  Enrich END
+
+--- INSERT DETAILS (table name + times) ---
+  #  Table                       Wall time      +ms BEGIN  SQL ms  Notes
+  1  TRACE_DETAILS               03:12:43.241          41       1  parameterized INSERT (bind ?); SQL_TIME logged
+      SQL: INSERT INTO TRACE_DETAILS (TraceID,PrevTraceID,TranID,TradeID,StarsReferenceID,[Function],SpecialProcessingFlag,AsOf,BSIndicator,ReferenceNumber,NoReferenceNumber,ControlDate,ControlNumber,NoControlNumber,SecurityType,ClientID,DestinationID,ProductIndicator,ProcessCode,ProcessText,TradeType,MessageType,TradeStatus,Quantity,Symbol,CUSIP,Price,PriceOverride,TradeModifier2,TradeModifier4,CPID,RPID,ReportingPartyCapacity,TradingMarketIndicator,TradeExecutionDateTime,ExecutionTime,InternalMemo,Specia...
+  2  TRACE_FIX_MESSAGES          03:12:43.300         100    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  3  TRACE_FIX_MESSAGES          03:12:43.532         332    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: stage Trade Capture Report (SQL text not logged)
+  4  TRACE_FIX_MESSAGES          03:13:03.098       19898    n/a*  event log only — no SQL_TIME in gateway log
+      EVENT: Inserting [6] FIX-Amdin-Messages/Headers into TRACE_FIX_MESSAGES Table.....
+
+--- INSERT SQL TIME BY TABLE (logged SQL_TIME only) ---
+  TRACE_DETAILS                  each=[1]  sum=1 ms  count=1
+
+--- CYCLE TIMING SNAPSHOT ---
+  BEGIN                              03:12:43.200
+  -> TRACE_DETAILS INSERT            +41 ms  (SQL 1 ms)
+  -> TRACE_FIX_MESSAGES           +100 ms  (no SQL_TIME)
+  -> TRACE_FIX_MESSAGES           +332 ms  (no SQL_TIME)
+  -> TRACE_FIX_MESSAGES           +19898 ms  (no SQL_TIME)
+  -> TRACE_DETAILS insert OK         +65 ms
+  BEGIN -> last insert event         19898 ms
+
+====================================================================================================
+ALL INSERTS ACROSS CYCLES — TABLE / TIME SUMMARY
+====================================================================================================
+Cyc Tran  Type        Table                       Wall time          +ms  SQL ms
+----------------------------------------------------------------------------------------------------
+1   1     NEW         TRACE_DETAILS               03:10:23.011        38       4
+1   1     NEW         TRACE_FIX_MESSAGES          03:10:23.115       142    n/a*
+1   1     NEW         TRACE_FIX_MESSAGES          03:10:23.371       398    n/a*
+1   1     NEW         TRACE_MATCH_AUDIT           03:10:23.456       483    n/a*
+2   2     CORR/MODIFY TRACE_DETAILS               03:11:13.107        50       2
+2   2     CORR/MODIFY TRACE_FIX_MESSAGES          03:11:13.177       120    n/a*
+2   2     CORR/MODIFY TRACE_FIX_MESSAGES          03:11:13.456       399    n/a*
+2   2     CORR/MODIFY TRACE_MATCH_AUDIT           03:11:13.500       443    n/a*
+3   3     CORR/MODIFY TRACE_DETAILS               03:11:53.180        57       1
+3   3     CORR/MODIFY TRACE_DETAILS               03:11:53.214        91       1
+3   3     CORR/MODIFY TRACE_FIX_MESSAGES          03:11:53.282       159    n/a*
+3   3     CORR/MODIFY TRACE_FIX_MESSAGES          03:11:53.354       231    n/a*
+3   3     CORR/MODIFY TRACE_FIX_MESSAGES          03:11:53.555       432    n/a*
+3   3     CORR/MODIFY TRACE_FIX_MESSAGES          03:11:53.780       657    n/a*
+3   3     CORR/MODIFY TRACE_MATCH_AUDIT           03:11:53.850       727    n/a*
+4   4     CANCEL      TRACE_DETAILS               03:12:43.241        41       1
+4   4     CANCEL      TRACE_FIX_MESSAGES          03:12:43.300       100    n/a*
+4   4     CANCEL      TRACE_FIX_MESSAGES          03:12:43.532       332    n/a*
+4   4     CANCEL      TRACE_FIX_MESSAGES          03:13:03.098     19898    n/a*
+
+n/a* = SQL execution time not individually logged for that table in the gateway log
+
+TABLES TOUCHED (unique):
+  TRACE_DETAILS                inserts=5  SQL_ms=[4, 2, 1, 1, 1]  sum=9 ms
+  TRACE_FIX_MESSAGES           inserts=11  SQL_ms=(not logged)
+  TRACE_MATCH_AUDIT            inserts=3  SQL_ms=(not logged)

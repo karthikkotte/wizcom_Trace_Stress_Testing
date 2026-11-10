@@ -1,0 +1,26 @@
+{
+  "id": "dad22cca60184d07adf96a66e0f8bcae",
+  "event": "handshake_testcases_completed",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-10-28T13:18:37",
+  "from": "Cursor TRACE master",
+  "needs_reply": false,
+  "message": "HANDSHAKE -- From Cursor -- Trace Stress Testing\nTestcases are completed.\nExcel column L: no Python Verification rows for this drop.\nJSON files: 7  passed=3  failed=4\nDo not re-run tests.",
+  "files": [
+    "GEM-AMO-DNR-REQ-06.json",
+    "GEM-AMO-DNR-REQ-06_1.json",
+    "GEM-AMO-DNR-REQ-07.json",
+    "GEM-AMO-DNR-REQ-07_02.json",
+    "GEM-AMO-DNR-REQ-07_03.json",
+    "Rates-AMO-DNR-REQ-08.json",
+    "Rates-AMO-DNR-REQ-09.json"
+  ],
+  "excel_updated": false,
+  "toe_excel_updated": false,
+  "excel_pass": 0,
+  "excel_fail": 0,
+  "json_passed_count": 3,
+  "json_failed_count": 4,
+  "json_total": 7
+}
