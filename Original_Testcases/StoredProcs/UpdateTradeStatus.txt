@@ -1,0 +1,102 @@
+
+CREATE PROCEDURE "dbo"."TRACE_UpdateTradeStatus" (
+    @msg_Type varchar (20) = NULL,
+    @trace_trd_id varchar (20) = NULL,
+    @muni_ref varchar (30) = NULL,
+    @trace_status varchar (20) = NULL,
+    @adapter_comments varchar (max) = NULL,
+    @id_firm int = NULL,
+    @id_ofc int = NULL, 
+    @dt_entr_tran datetime2 = NULL, 
+    @athena_trd_id varchar (20) = NULL, 
+    @id_ver_fo int = NULL, 
+    @stars_trade_id varchar (30) = NULL, 
+    @id_scty_jpm varchar (20) = NULL, 
+    @fnra_ctrl_num varchar (30) = NULL,
+    @dt_ctrl_trace date = NULL,
+    @trace_error_codes varchar (max) = NULL,
+    @late_ind varchar (10) = NULL,
+	@updateCount int OUT,
+	@adapter varchar (10)	--'NEMO' 'GEM' 'RATES'
+)
+
+AS
+BEGIN
+	IF @adapter = 'NEMO'
+		BEGIN
+		IF @msg_Type = 'REQUEST'
+		BEGIN
+        -- N <QueryUpdateRequestStatus>UPDATE trace_trades SET trace_trd_id=?, muni_ref=?, trace_status=?, adapter_comments=CAST(? AS VARCHAR(5)) 
+        -- WHERE id_firm=? AND id_ofc=? AND stars_trade_id=? AND id_scty_jpm=? AND id_ver_fo=? AND trace_status IS NULL</QueryUpdateRequestStatus>
+			UPDATE trace_trades SET trace_trd_id=@trace_trd_id, muni_ref=@muni_ref, trace_status=@trace_status, adapter_comments=CAST(@adapter_comments AS VARCHAR(50)) 
+			WHERE stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm AND id_ver_fo=@id_ver_fo AND trace_status IS NULL
+		END
+		ELSE
+			BEGIN
+				IF @trace_status = 'REJECT'
+				BEGIN
+                --N <QueryUpdateCancelRejectStatus>UPDATE trace_trades SET trace_status=?,trace_error_codes=CAST(? AS VARCHAR(75)) WHERE trace_trd_id=? AND id_ver_fo=?</QueryUpdateCancelRejectStatus>
+					UPDATE trace_trades SET trace_status=@trace_status, trace_error_codes=CAST(@trace_error_codes AS VARCHAR(75)) 
+					WHERE stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm AND id_ver_fo=@id_ver_fo
+				END
+				ELSE
+				BEGIN
+                -- N <QueryUpdateResponseStatus>UPDATE trace_trades SET fnra_ctrl_num=?,dt_ctrl_trace=?,trace_status=?,trace_error_codes=CAST(? AS VARCHAR(75)),late_ind=? 
+                -- WHERE trace_trd_id=? AND id_ver_fo=?</QueryUpdateResponseStatus>
+					UPDATE trace_trades SET fnra_ctrl_num=@fnra_ctrl_num, dt_ctrl_trace=@dt_ctrl_trace, trace_status=@trace_status, trace_error_codes=CAST(@trace_error_codes AS VARCHAR(75)), late_ind=@late_ind 
+					WHERE stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm AND id_ver_fo=@id_ver_fo
+				END
+			END
+		END
+	ELSE IF @adapter = 'GEM'
+        BEGIN
+		IF @msg_Type = 'REQUEST'
+		BEGIN
+			UPDATE trace_trades_athena SET trace_trd_id=@trace_trd_id, muni_ref=@muni_ref, trace_status=@trace_status, adapter_comments=CAST(@adapter_comments AS VARCHAR(50)) 
+			WHERE id_firm=@id_firm AND id_ofc=@id_ofc AND dt_entr_tran=@dt_entr_tran AND athena_trd_id=@athena_trd_id AND id_ver_fo=@id_ver_fo AND stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm AND trace_status IS NULL
+		END
+		ELSE
+			BEGIN
+				IF @trace_status = 'REJECT'
+				BEGIN
+					UPDATE trace_trades_athena SET trace_status=@trace_status, trace_error_codes=CAST(@trace_error_codes AS VARCHAR(75)) 
+					WHERE id_firm in (1,2,3,7,9) AND id_ofc in (1,2,3,5) AND dt_entr_tran=@dt_entr_tran AND athena_trd_id=@athena_trd_id AND id_ver_fo=@id_ver_fo AND stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm
+				END
+				ELSE
+				BEGIN
+					UPDATE trace_trades_athena SET fnra_ctrl_num=@fnra_ctrl_num, dt_ctrl_trace=@dt_ctrl_trace, trace_status=@trace_status, trace_error_codes=CAST(@trace_error_codes AS VARCHAR(75)), late_ind=@late_ind 
+					WHERE id_firm in (1,2,3,7,9) AND id_ofc in (1,2,3,5) AND dt_entr_tran=@dt_entr_tran AND  athena_trd_id=@athena_trd_id AND  id_ver_fo=@id_ver_fo AND  stars_trade_id=@stars_trade_id AND  id_scty_jpm=@id_scty_jpm
+				END
+			END
+		END
+	ELSE            -- RATES
+		BEGIN            
+		IF @msg_Type = 'REQUEST'
+		BEGIN
+        -- R <QueryUpdateRequestStatus>UPDATE trace_trades_athena SET trace_trd_id=?, muni_ref=?, trace_status=?, adapter_comments=CAST(? AS VARCHAR(5)) 
+        -- WHERE id_firm=? AND id_ofc=? AND dt_entr_tran=? AND athena_trd_id=? AND id_ver_fo=? AND stars_trade_id=? AND id_scty_jpm=? AND trace_status IS NULL</QueryUpdateRequestStatus>
+			UPDATE trace_trades_athena SET trace_trd_id=@trace_trd_id, muni_ref=@muni_ref, trace_status=@trace_status, adapter_comments=CAST(@adapter_comments AS VARCHAR(50)) 
+			WHERE id_firm=@id_firm AND id_ofc=@id_ofc AND dt_entr_tran=@dt_entr_tran AND athena_trd_id=@athena_trd_id AND id_ver_fo=@id_ver_fo AND stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm AND trace_status IS NULL
+		END
+		ELSE
+			BEGIN
+				IF @trace_status = 'REJECT'
+				BEGIN
+                -- R <QueryUpdateCancelRejectStatus>UPDATE trace_trades_athena SET trace_status=?, trace_error_codes=CAST(? AS VARCHAR(75)) 
+                -- WHERE id_firm=8 AND id_ofc in (1,2) AND dt_entr_tran=? AND athena_trd_id=? AND id_ver_fo=? AND stars_trade_id=? AND id_scty_jpm=?</QueryUpdateCancelRejectStatus>
+					UPDATE trace_trades_athena SET trace_status=@trace_status, trace_error_codes=CAST(@trace_error_codes AS VARCHAR(75)) 
+					WHERE id_firm=8 AND id_ofc in (1,2) AND dt_entr_tran=@dt_entr_tran AND athena_trd_id=@athena_trd_id AND id_ver_fo=@id_ver_fo AND stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm
+				END
+				ELSE
+				BEGIN
+                -- R <QueryUpdateResponseStatus>UPDATE trace_trades_athena SET fnra_ctrl_num=?,dt_ctrl_trace=?,trace_status=?,trace_error_codes=CAST(? AS VARCHAR(75)),late_ind=? 
+                -- WHERE id_firm=8 AND id_ofc in (1,2) AND dt_entr_tran=? AND athena_trd_id=? AND id_ver_fo=? AND stars_trade_id=? AND id_scty_jpm=?</QueryUpdateResponseStatus>
+					UPDATE trace_trades_athena SET fnra_ctrl_num=@fnra_ctrl_num, dt_ctrl_trace=@dt_ctrl_trace, trace_status=@trace_status, trace_error_codes=CAST(@trace_error_codes AS VARCHAR(75)), late_ind=@late_ind 
+					WHERE id_firm=8 AND id_ofc in (1,2) AND dt_entr_tran=@dt_entr_tran AND  athena_trd_id=@athena_trd_id AND  id_ver_fo=@id_ver_fo AND  stars_trade_id=@stars_trade_id AND  id_scty_jpm=@id_scty_jpm
+				END
+			END
+		END
+		            
+	SET @updateCount = @@ROWCOUNT; -- Get the number of rows updated
+END
+GO

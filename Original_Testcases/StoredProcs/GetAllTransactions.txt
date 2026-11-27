@@ -1,0 +1,31 @@
+
+CREATE PROCEDURE "dbo"."TRACE_GetAllTransactions" (
+	@id_firm int = NULL,
+	@id_ofc int = NULL,
+	@dt_entr_tran datetime2 = NULL, 
+	@athena_trd_id varchar(40) = NULL,
+	@stars_trade_id varchar(40) = NULL,
+	@id_scty_jpm varchar(20) = NULL,
+	@adapter varchar(10)
+)
+
+AS
+BEGIN
+    IF @adapter = 'NEMO'
+    BEGIN
+       
+    SELECT trace_trd_id, stars_trade_id, id_scty_jpm, id_ver_fo FROM trace_trades WHERE id_firm=@id_firm AND id_ofc=@id_ofc AND stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm 
+
+    END
+    ELSE IF @adapter = 'GEM'
+    BEGIN
+    
+    SELECT trace_trd_id, stars_trade_id, id_scty_jpm, id_ver_fo FROM trace_trades_athena WHERE id_firm=@id_firm AND id_ofc=@id_ofc AND dt_entr_tran=@dt_entr_tran AND athena_trd_id=@athena_trd_id AND stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm 
+    END
+    ELSE        -- RATES 
+    BEGIN
+      
+        SELECT trace_trd_id, stars_trade_id, id_scty_jpm, id_ver_fo FROM trace_trades_athena WHERE id_firm=@id_firm AND id_ofc=@id_ofc AND dt_entr_tran=@dt_entr_tran AND athena_trd_id=@athena_trd_id AND stars_trade_id=@stars_trade_id AND id_scty_jpm=@id_scty_jpm 
+     END
+END
+GO

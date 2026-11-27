@@ -411,17 +411,32 @@ def get_database_connection(credentials: Dict[str, str]) -> pyodbc.Connection:
                         db_part = connection_url.split('databaseName=')[1].split(';')[0]
                         database = db_part
         
-        # Build connection string
+        # Prefer modern drivers; fall back to whatever SQL Server ODBC is installed.
+        preferred = [
+            "ODBC Driver 18 for SQL Server",
+            "ODBC Driver 17 for SQL Server",
+            "ODBC Driver 13 for SQL Server",
+            "SQL Server",
+        ]
+        installed = set(pyodbc.drivers())
+        driver = next((d for d in preferred if d in installed), None)
+        if not driver:
+            raise pyodbc.Error(
+                f"No SQL Server ODBC driver found. Installed: {sorted(installed)}"
+            )
+
+        server_spec = f"{server},{port}" if port else server
         conn_str = (
-            f'DRIVER={{ODBC Driver 18 for SQL Server}};'
-            f'SERVER={server};'
-            f'DATABASE={database};'
-            f'UID={username};'
-            f'PWD={password};'
-            f'PORT={port};'
-            f'TrustServerCertificate=yes'
+            f"DRIVER={{{driver}}};"
+            f"SERVER={server_spec};"
+            f"DATABASE={database};"
+            f"UID={username};"
+            f"PWD={password};"
         )
-        
+        if "ODBC Driver" in driver:
+            conn_str += "TrustServerCertificate=yes;"
+
+        logger.info(f"Connecting with ODBC driver '{driver}' to {server_spec}/{database}")
         conn = pyodbc.connect(conn_str)
         return conn
     except pyodbc.Error as e:

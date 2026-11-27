@@ -66,7 +66,7 @@ while ((Get-Date) -lt $deadline) {
 }
 
 if ($newPid) {
-    Write-Host "Master still starting PID=$newPid — check logs\master\master.log"
+    Write-Host "Master still starting PID=$newPid - check logs\master\master.log"
     exit 0
 }
 Write-Host "WARNING: PID file not found. Check logs\master\master.log"
