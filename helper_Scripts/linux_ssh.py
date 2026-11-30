@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import shlex
+import time
 from typing import Any, Dict, Optional, Tuple
 
 try:
@@ -11,6 +13,11 @@ try:
     HAS_PARAMIKO = True
 except ImportError:
     HAS_PARAMIKO = False
+
+# Paramiko prints noisy "Exception (client): Error reading SSH protocol banner..."
+# to the root logger when parallel connects are rejected — keep console clean.
+for _name in ("paramiko", "paramiko.transport", "paramiko.auth_handler"):
+    logging.getLogger(_name).setLevel(logging.CRITICAL)
 
 
 def script_workdir_from_command(command: str) -> Optional[str]:
@@ -120,24 +127,49 @@ def run_linux_command(
     if remote_cmd == command:
         remote_cmd = wrap_stop_script_command(command)
 
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    try:
-        client.connect(
-            hostname=host,
-            port=port,
-            username=username,
-            password=password or None,
-            timeout=min(30.0, timeout_sec),
-            banner_timeout=min(30.0, timeout_sec),
-            auth_timeout=min(30.0, timeout_sec),
-        )
-        # For start wrappers we already sleep ~8s inside; allow a bit more headroom.
-        effective_timeout = max(timeout_sec, 90.0) if remote_cmd != command else timeout_sec
-        stdin, stdout, stderr = client.exec_command(remote_cmd, timeout=effective_timeout)
-        out = stdout.read().decode("utf-8", errors="replace")
-        err = stderr.read().decode("utf-8", errors="replace")
-        exit_code = stdout.channel.recv_exit_status()
-        return (out, err, exit_code)
-    finally:
-        client.close()
+    # Brief retries absorb sshd MaxStartups / dual-runner connection storms.
+    last_exc: Optional[BaseException] = None
+    for attempt in range(1, 4):
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        try:
+            client.connect(
+                hostname=host,
+                port=port,
+                username=username,
+                password=password or None,
+                timeout=min(30.0, timeout_sec),
+                banner_timeout=min(30.0, timeout_sec),
+                auth_timeout=min(30.0, timeout_sec),
+            )
+            # For start wrappers we already sleep ~8s inside; allow a bit more headroom.
+            effective_timeout = max(timeout_sec, 90.0) if remote_cmd != command else timeout_sec
+            stdin, stdout, stderr = client.exec_command(remote_cmd, timeout=effective_timeout)
+            out = stdout.read().decode("utf-8", errors="replace")
+            err = stderr.read().decode("utf-8", errors="replace")
+            exit_code = stdout.channel.recv_exit_status()
+            return (out, err, exit_code)
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc).lower()
+            retryable = any(
+                s in msg
+                for s in (
+                    "error reading ssh protocol banner",
+                    "connection reset",
+                    "connection aborted",
+                    "timed out",
+                    "eof",
+                )
+            )
+            if (not retryable) or attempt >= 3:
+                raise
+            time.sleep(0.4 * attempt)
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
+    if last_exc:
+        raise last_exc
+    raise RuntimeError("SSH connect failed with no exception")

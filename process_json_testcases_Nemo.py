@@ -21,10 +21,12 @@ except ImportError:
     HAS_PARAMIKO = False
 
 from gateway_log_verify import (
+    PYTHON_ANALYSIS_HEADING,
     execute_llm_gateway_log_summary,
     execute_python_gateway_log_summary,
     execute_verify_gateway_log_patterns,
     execute_verify_gateway_logs_clean,
+    resolve_analysis_log_paths,
 )
 from linux_ssh import run_linux_command
 from windows_local_commands import execute_windows_local_command
@@ -60,6 +62,7 @@ from trace_stress_logging import (
     set_trace_run_id,
     suite_complete_details_log_name,
     suite_console_log_name,
+    write_stress_analysis_log,
     STRESS_INPUT_DIR,
     STRESS_LOG_DIR_SP,
     json_file_log_stem,
@@ -601,6 +604,126 @@ def _query_results_rows_for_step(
     return None
 
 
+def _row_get_ci(row: Dict[str, Any], name: str) -> Any:
+    if not isinstance(row, dict):
+        return None
+    if name in row:
+        return row.get(name)
+    want = str(name).lower()
+    for ck, cv in row.items():
+        if str(ck).lower() == want:
+            return cv
+    return None
+
+
+def _control_date_yyyymmdd(raw: Any) -> str:
+    """Normalize TRACE_DETAILS ControlDate to FIX LocalMktDate YYYYMMDD."""
+    if raw is None:
+        return ""
+    if hasattr(raw, "strftime"):
+        try:
+            return raw.strftime("%Y%m%d")
+        except Exception:
+            pass
+    s = str(raw).strip()
+    if not s or s.lower() in ("none", "null"):
+        return ""
+    digits = re.sub(r"\D", "", s)
+    if len(digits) >= 8:
+        return digits[:8]
+    return s
+
+
+def _control_date_iso(raw: Any) -> str:
+    """Normalize ControlDate to YYYY-MM-DD for SQL date compares."""
+    ymd = _control_date_yyyymmdd(raw)
+    if len(ymd) == 8 and ymd.isdigit():
+        return f"{ymd[0:4]}-{ymd[4:6]}-{ymd[6:8]}"
+    return ""
+
+
+def _format_text_from_query(
+    text: str,
+    query_results: Optional[Dict[str, Any]],
+    action: Dict[str, Any],
+) -> str:
+    """
+    Substitute ``{ColumnName}`` placeholders from a prior SELECT row.
+
+    Optional action keys:
+      - query_step_id: step whose last SELECT row supplies values
+      - query_step_row: row index (default 0)
+
+    Special aliases:
+      - {ControlDate_YYYYMMDD} / {ControlDate} → YYYYMMDD (FIX tag 22011 / CONVERT 112)
+      - {ControlDate_ISO} → YYYY-MM-DD for SQL ``ControlDate='…'``
+      - {ControlNumber} → ControlNumber (or NoControlNumber fallback)
+      - {FixTradeReportID} → FixTradeReportID
+    """
+    if not text or "{" not in text:
+        return text
+    qsid = action.get("query_step_id")
+    rows = _query_results_rows_for_step(query_results, qsid)
+    if not rows:
+        return text
+    ri = _query_step_row_index(action, len(rows))
+    row = rows[ri]
+    if not isinstance(row, dict):
+        return text
+
+    values: Dict[str, str] = {}
+    for ck, cv in row.items():
+        key = str(ck)
+        if cv is None:
+            values[key] = ""
+            values[key.lower()] = ""
+        else:
+            cell = str(cv).strip()
+            values[key] = cell
+            values[key.lower()] = cell
+
+    ctrl_num = _row_get_ci(row, "ControlNumber")
+    if ctrl_num is None or str(ctrl_num).strip() == "":
+        ctrl_num = _row_get_ci(row, "NoControlNumber")
+    ctrl_date = _row_get_ci(row, "ControlDate")
+    if ctrl_date is None or str(ctrl_date).strip() == "":
+        ctrl_date = _row_get_ci(row, "NoControlDate")
+    ymd = _control_date_yyyymmdd(ctrl_date)
+    iso = _control_date_iso(ctrl_date)
+    values["ControlNumber"] = "" if ctrl_num is None else str(ctrl_num).strip()
+    values["controlnumber"] = values["ControlNumber"]
+    values["ControlDate_YYYYMMDD"] = ymd
+    values["controldate_yyyymmdd"] = ymd
+    values["ControlDate_ISO"] = iso
+    values["controldate_iso"] = iso
+    # Prefer YYYYMMDD in {ControlDate} for log greps (tag 22011) and CONVERT(...,112).
+    values["ControlDate"] = ymd or ("" if ctrl_date is None else str(ctrl_date).strip())
+    values["controldate"] = values["ControlDate"]
+    ftr = _row_get_ci(row, "FixTradeReportID")
+    values["FixTradeReportID"] = "" if ftr is None else str(ftr).strip()
+    values["fixtradereportid"] = values["FixTradeReportID"]
+
+    def _repl(match: re.Match) -> str:
+        name = match.group(1)
+        if name in values:
+            return values[name]
+        low = name.lower()
+        if low in values:
+            return values[low]
+        return match.group(0)
+
+    return re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", _repl, text)
+
+
+def _format_linux_command_from_query(
+    command: str,
+    query_results: Optional[Dict[str, Any]],
+    action: Dict[str, Any],
+) -> str:
+    """Alias for linux commands — same placeholder rules as SQL SELECT."""
+    return _format_text_from_query(command, query_results, action)
+
+
 def _expected_tags_from_trace_details_row(row: Dict[str, Any]) -> Dict[str, str]:
     """Build expected_tags dict from a TRACE_DETAILS select row for FIX wire compare (SP)."""
     out: Dict[str, str] = {}
@@ -743,6 +866,225 @@ def _sort_steps_for_execution(steps: List[Dict[str, Any]]) -> List[Dict[str, Any
     return sorted(steps, key=lambda s: (_rank(s), str(s.get("step_id") or "")))
 
 
+def _ensure_match_evidence(run_state: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Compact DB + log evidence pack for Match Logic Ollama skill audit."""
+    if run_state is None:
+        return None
+    pack = run_state.setdefault(
+        "match_evidence",
+        {"db": [], "logs": [], "testcase_id": run_state.get("testcase_id")},
+    )
+    if not isinstance(pack, dict):
+        pack = {"db": [], "logs": []}
+        run_state["match_evidence"] = pack
+    pack.setdefault("db", [])
+    pack.setdefault("logs", [])
+    return pack
+
+
+def _stars_id_from_select_sql(sql: str) -> str:
+    """Best-effort stars_trade_id / StarsReferenceID from a SELECT WHERE clause."""
+    if not sql:
+        return ""
+    m = re.search(
+        r"(?:stars_trade_id|StarsReferenceID)\s*=\s*'([^']+)'",
+        sql,
+        flags=re.IGNORECASE,
+    )
+    return m.group(1) if m else ""
+
+
+def _append_match_evidence_db(
+    run_state: Optional[Dict[str, Any]],
+    *,
+    step_id: str,
+    column: str,
+    expected: Any,
+    actual: Any,
+    passed: bool,
+    stars_trade_id: str = "",
+) -> None:
+    pack = _ensure_match_evidence(run_state)
+    if pack is None:
+        return
+    pack["db"].append(
+        {
+            "step_id": str(step_id),
+            "stars_trade_id": stars_trade_id or "",
+            "column": column,
+            "expected": "" if expected is None else str(expected),
+            "actual": "" if actual is None else str(actual),
+            "result": "PASS" if passed else "FAIL",
+        }
+    )
+
+
+def _append_match_evidence_log(
+    run_state: Optional[Dict[str, Any]],
+    *,
+    step_id: str,
+    kind: str,
+    command: str = "",
+    stdout_snippet: str = "",
+    passed: Optional[bool] = None,
+    operator: str = "",
+    expected: Any = None,
+    actual: Any = None,
+    message: str = "",
+) -> None:
+    pack = _ensure_match_evidence(run_state)
+    if pack is None:
+        return
+    entry: Dict[str, Any] = {
+        "step_id": str(step_id),
+        "kind": kind,
+        "command": (command or "")[:240],
+        "stdout_snippet": (stdout_snippet or "")[:1200],
+    }
+    if passed is not None:
+        entry["result"] = "PASS" if passed else "FAIL"
+    if operator:
+        entry["operator"] = operator
+    if expected is not None:
+        entry["expected"] = expected
+    if actual is not None:
+        entry["actual"] = actual
+    if message:
+        entry["message"] = message[:300]
+    pack["logs"].append(entry)
+
+
+def _build_concise_python_verification_report(
+    run_state: Optional[Dict[str, Any]],
+    *,
+    testcase_id: str,
+) -> str:
+    """Short PASS/FAIL checklist for the dedicated PYTHON log (no row dumps)."""
+    rs = run_state or {}
+    pack = rs.get("match_evidence") or {}
+    lines: List[str] = [
+        "Python Verification Summary (Match Logic)",
+        f"testcase_id={testcase_id}",
+        "",
+        "What was verified → result",
+        "-" * 56,
+    ]
+
+    for row in pack.get("db") or []:
+        lines.append(
+            f"[{row.get('result')}] DB step={row.get('step_id')} "
+            f"id={row.get('stars_trade_id') or '-'} "
+            f"{row.get('column')} expected={row.get('expected')} actual={row.get('actual')}"
+        )
+
+    for row in pack.get("logs") or []:
+        if row.get("result") in (None, "", "sample"):
+            continue
+        lines.append(
+            f"[{row.get('result')}] LOG step={row.get('step_id')} "
+            f"{row.get('kind')} "
+            f"op={row.get('operator') or '-'} expected={row.get('expected')} actual={row.get('actual')}"
+        )
+
+    for row in pack.get("match_audit") or rs.get("match_audit_legs") or []:
+        lines.append(
+            f"[{row.get('result')}] MATCH_AUDIT StarsID={row.get('stars_trade_id') or '-'} "
+            f"leg={row.get('label')} "
+            f"TRACE_DETAILS(ControlDate={row.get('ControlDate')},"
+            f"ControlNumber={row.get('ControlNumber')}) "
+            f"MATCH_AUDIT(ControlDate={row.get('dashboard_ControlDate') or '-'},"
+            f"ControlNumber={row.get('dashboard_ControlNumber') or '-'},"
+            f"ReceivedDateTime={row.get('ReceivedDateTime') or '-'},"
+            f"MatchControlNumber={row.get('MatchControlNumber') or '-'}) "
+            f"cnt={row.get('cnt', '-')} FixTradeReportID={row.get('FixTradeReportID') or '-'}"
+            + (f" reason={row.get('reason')}" if row.get("reason") else "")
+        )
+
+    for row in pack.get("timings") or rs.get("request_response_timings") or []:
+        lines.append(
+            f"[{row.get('result')}] TIMING leg={row.get('label')} "
+            f"FixTradeReportID={row.get('FixTradeReportID') or '-'} "
+            f"RequestTime={row.get('RequestTime') or '-'} "
+            f"ResponseTime={row.get('ResponseTime') or '-'} "
+            f"elapsed_ms={row.get('elapsed_ms') or '-'}"
+            + (f" reason={row.get('reason')}" if row.get("reason") else "")
+        )
+
+    passed = [str(x) for x in (rs.get("python_passed") or [])]
+    failed = [str(x) for x in (rs.get("python_failed") or [])]
+    lines.append("")
+    lines.append("Passed checks")
+    lines.append("-" * 56)
+    if passed:
+        lines.extend(f"  + {p}" for p in passed)
+    else:
+        lines.append("  (none recorded)")
+    lines.append("")
+    lines.append("Failed checks")
+    lines.append("-" * 56)
+    if failed:
+        lines.extend(f"  - {f}" for f in failed)
+    else:
+        lines.append("  (none)")
+
+    audit_ok = rs.get("match_audit_passed")
+    overall = "PASS" if (audit_ok is True and not rs.get("has_failures")) else (
+        "PASS (MATCH_AUDIT ok; other failures earlier)" if audit_ok is True else "FAIL"
+    )
+    if rs.get("has_failures"):
+        overall = "FAIL"
+    elif audit_ok is True:
+        overall = "PASS"
+    elif audit_ok is False:
+        overall = "FAIL"
+    else:
+        overall = "INCOMPLETE"
+
+    lines.extend(
+        [
+            "",
+            "=" * 56,
+            f"OVERALL: {overall}",
+            f"match_audit_passed={audit_ok}",
+            f"has_failures={bool(rs.get('has_failures'))}",
+            "JSON PASSED only when MATCH_AUDIT both legs PASS and no earlier failures.",
+            "=" * 56,
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _write_python_verification_log(
+    run_state: Optional[Dict[str, Any]],
+    *,
+    testcase_id: str,
+    step_id: str,
+    logger: logging.Logger,
+    sanitize_for_logging: Any,
+    log_prefix: str,
+) -> None:
+    """Write concise verification summary to trace-StressTesting-python_*_PYTHON.log."""
+    report = _build_concise_python_verification_report(run_state, testcase_id=testcase_id)
+    print(f"\n{log_prefix} Step {step_id}: Python verification summary:\n{report}")
+    logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Python verification summary\n{report}"))
+    paths = resolve_analysis_log_paths(testcase_id, {}, run_state)
+    if not paths:
+        return
+    written = write_stress_analysis_log(
+        paths,
+        analyzer="python",
+        heading=PYTHON_ANALYSIS_HEADING,
+        body=report,
+        testcase_id=testcase_id,
+        step_id=step_id,
+        mode="w",
+    )
+    for p in written:
+        msg = f"{log_prefix} Step {step_id}: Python verification log -> {p}"
+        print(msg)
+        logger.info(sanitize_for_logging(msg))
+
+
 def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: str, step_id: str,
                    midnight_yesterday: str = None, current_timestamp: str = None,
                    query_results: Optional[Dict] = None, json_filename: str = '',
@@ -817,6 +1159,31 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
         statement = action.get('statement', '')
         if statement:
             try:
+                if action.get("query_step_id") is not None and "{" in statement:
+                    before = statement
+                    statement = _format_text_from_query(statement, query_results, action)
+                    if statement != before:
+                        logger.info(
+                            sanitize_for_logging(
+                                f"{log_prefix} Step {step_id}: SELECT placeholders from "
+                                f"query_step_id={action.get('query_step_id')} -> {statement[:400]}"
+                            )
+                        )
+                        print(
+                            f"{log_prefix} Step {step_id}: SELECT after DB placeholders "
+                            f"(query_step_id={action.get('query_step_id')}): {statement[:400]}"
+                        )
+                    if re.search(r"\{[A-Za-z_][A-Za-z0-9_]*\}", statement):
+                        err = (
+                            f"{log_prefix} Step {step_id}: unresolved SELECT placeholders "
+                            f"(need FixTradeReportID/ControlDate/ControlNumber on "
+                            f"query_step_id={action.get('query_step_id')}): {statement[:300]}"
+                        )
+                        logger.error(sanitize_for_logging(err))
+                        print(f"❌ {err}")
+                        if run_state is not None:
+                            run_state["has_failures"] = True
+                        raise ValueError(err)
                 logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: Executing SELECT: {statement}"))
                 cursor.execute(statement)
                 
@@ -840,8 +1207,39 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 # Store results for assert to use
                 if query_results is not None:
                     query_results[step_id] = results
+                if run_state is not None:
+                    run_state["last_select_sql"] = statement
+                    run_state["last_select_step_id"] = str(step_id)
 
                 record_toe_details_from_select(run_state, results)
+
+                # Capture FixTradeReportID / ControlDate / ControlNumber for Match Logic evidence.
+                if run_state is not None and results:
+                    row0 = results[0] if isinstance(results[0], dict) else {}
+                    ftr = _row_get_ci(row0, "FixTradeReportID")
+                    cd = _row_get_ci(row0, "ControlDate")
+                    cn = _row_get_ci(row0, "ControlNumber")
+                    if ftr is not None or cd is not None or cn is not None:
+                        pack = _ensure_match_evidence(run_state)
+                        if pack is not None:
+                            stars = (
+                                _row_get_ci(row0, "StarsReferenceID")
+                                or _stars_id_from_select_sql(statement)
+                                or ""
+                            )
+                            pack.setdefault("fix_keys", []).append(
+                                {
+                                    "step_id": str(step_id),
+                                    "stars_trade_id": str(stars or ""),
+                                    "FixTradeReportID": (
+                                        "" if ftr is None else str(ftr).strip()
+                                    ),
+                                    "ControlDate": _control_date_yyyymmdd(cd),
+                                    "ControlNumber": (
+                                        "" if cn is None else str(cn).strip()
+                                    ),
+                                }
+                            )
                 
                 # Print results for visibility
                 if results:
@@ -872,6 +1270,14 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             print(f"❌ {error_msg}")
             if run_state is not None:
                 run_state['has_failures'] = True
+            _append_match_evidence_db(
+                run_state,
+                step_id=step_id,
+                column=column,
+                expected=expected,
+                actual="(no query results)",
+                passed=False,
+            )
             return None
         
         results = query_results[step_id]
@@ -882,13 +1288,30 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             print(f"❌ {error_msg}")
             if run_state is not None:
                 run_state['has_failures'] = True
+            _append_match_evidence_db(
+                run_state,
+                step_id=step_id,
+                column=column,
+                expected=expected,
+                actual="(no rows)",
+                passed=False,
+                stars_trade_id=_stars_id_from_select_sql(
+                    str((run_state or {}).get("last_select_sql") or "")
+                ),
+            )
             return None
         
         # Check first row (or all rows if needed)
         passed = False
         actual_values = []
+        stars_from_row = ""
         
         for row in results:
+            if not stars_from_row:
+                for key in ("stars_trade_id", "StarsReferenceID", "StarsTradeId"):
+                    if key in row and row[key] is not None:
+                        stars_from_row = str(row[key]).strip()
+                        break
             if column in row:
                 actual_value = row[column]
                 actual_values.append(actual_value)
@@ -913,17 +1336,29 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 except (TypeError, ValueError):
                     pass
         
+        actual_str = ', '.join([str(v) for v in actual_values]) if actual_values else 'N/A'
+        stars_id = stars_from_row or _stars_id_from_select_sql(
+            str((run_state or {}).get("last_select_sql") or "")
+        )
         if passed:
             success_msg = f"{log_prefix} Step {step_id}: PASS - Column '{column}' matched expected '{expected}'"
             logger.info(sanitize_for_logging(success_msg))
             print(success_msg)
         else:
-            actual_str = ', '.join([str(v) for v in actual_values]) if actual_values else 'N/A'
             error_msg = f"{log_prefix} Step {step_id}: FAIL - Column '{column}' expected '{expected}' but got '{actual_str}'"
             logger.error(sanitize_for_logging(error_msg))
             print(error_msg)
             if run_state is not None:
                 run_state['has_failures'] = True
+        _append_match_evidence_db(
+            run_state,
+            step_id=step_id,
+            column=column,
+            expected=expected,
+            actual=actual_str,
+            passed=passed,
+            stars_trade_id=stars_id,
+        )
         
         return None
     
@@ -958,6 +1393,31 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             logger.error(sanitize_for_logging(error_msg))
             print(f"❌ {error_msg}")
             raise ValueError(error_msg)
+        if action.get("query_step_id") is not None:
+            before = command
+            command = _format_linux_command_from_query(command, query_results, action)
+            if command != before:
+                logger.info(
+                    sanitize_for_logging(
+                        f"{log_prefix} Step {step_id}: linux placeholders from "
+                        f"query_step_id={action.get('query_step_id')} -> {command[:400]}"
+                    )
+                )
+                print(
+                    f"{log_prefix} Step {step_id}: linux after DB placeholders "
+                    f"(query_step_id={action.get('query_step_id')}): {command[:400]}"
+                )
+            if re.search(r"\{[A-Za-z_][A-Za-z0-9_]*\}", command):
+                err = (
+                    f"{log_prefix} Step {step_id}: unresolved linux placeholders remain "
+                    f"in command (need SELECT with FixTradeReportID/ControlDate/ControlNumber "
+                    f"on query_step_id={action.get('query_step_id')}): {command[:300]}"
+                )
+                logger.error(sanitize_for_logging(err))
+                print(f"❌ {err}")
+                if run_state is not None:
+                    run_state["has_failures"] = True
+                raise ValueError(err)
         background = action.get('background', False)
         timeout_sec = action.get('timeout')
         if background:
@@ -982,6 +1442,19 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
                 print(f"{log_prefix} Step {step_id}: stdout: {stdout.strip()[:500]}")
             if stderr.strip():
                 logger.warning(sanitize_for_logging(f"{log_prefix} Step {step_id}: stderr: {stderr.strip()[:500]}"))
+            # Capture SPMA / Match Status samples for Qwen evidence pack (not start/stop noise).
+            cmd_l = command.lower()
+            if any(
+                tok in cmd_l
+                for tok in ("1011=spma", "1011=cama", "1011=tsma", "573=0", "22028=", "matchstatus")
+            ) or "grep" in cmd_l:
+                _append_match_evidence_log(
+                    run_state,
+                    step_id=step_id,
+                    kind="linux_sample",
+                    command=command,
+                    stdout_snippet=stdout.strip(),
+                )
             combined = f"{stdout}\n{stderr}"
             is_start = any(
                 tok in command.lower()
@@ -1351,6 +1824,7 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             sanitize_for_logging=sanitize_for_logging,
             run_linux_command=run_linux_command,
             run_state=run_state,
+            testcase_id=testcase_id,
         )
         return None
 
@@ -1458,11 +1932,606 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             ))
         return None
 
+    elif action_type == 'extract_request_response_times':
+        """
+        From gateway logger: for each leg FixTradeReportID, fetch RequestTime
+        (Sending message for Transformation / Sending N messages) and ResponseTime
+        (Received response message with 572=FixTradeReportID).
+        """
+        if not linux_credentials:
+            err = (
+                f"{log_prefix} Step {step_id}: extract_request_response_times "
+                f"requires linux_credentials in JSON"
+            )
+            logger.error(sanitize_for_logging(err))
+            print(f"❌ {err}")
+            raise ValueError(err)
+
+        legs = action.get("legs") or []
+        if not legs:
+            err = (
+                f"{log_prefix} Step {step_id}: extract_request_response_times requires "
+                f"'legs' [{{query_step_id, label}}, ...]"
+            )
+            logger.error(sanitize_for_logging(err))
+            print(f"❌ {err}")
+            raise ValueError(err)
+
+        log_file = str(
+            action.get("log_file")
+            or "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/"
+            "trace_gateway_NativeFix/logs/trace-service.log"
+        )
+        timeout_sec = int(action.get("timeout", 90))
+        fail_on_missing = bool(action.get("fail_on_missing", False))
+        ts_re = re.compile(r"\[(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+)\]")
+
+        print(
+            f"\n{log_prefix} Step {step_id}: Extract RequestTime / ResponseTime "
+            f"from logger ({Path(log_file).name}) for each leg..."
+        )
+
+        timing_rows: List[Dict[str, Any]] = []
+        all_ok = True
+        for leg in legs:
+            if not isinstance(leg, dict):
+                continue
+            qsid = leg.get("query_step_id")
+            label = str(leg.get("label") or f"step_{qsid}")
+            stars_id = str(leg.get("stars_trade_id") or "").strip()
+            rows = _query_results_rows_for_step(query_results, qsid)
+            ftr = ""
+            if rows:
+                ri = _query_step_row_index(leg, len(rows))
+                src = rows[ri] if isinstance(rows[ri], dict) else {}
+                ftr_raw = _row_get_ci(src, "FixTradeReportID")
+                ftr = "" if ftr_raw is None else str(ftr_raw).strip()
+                if not stars_id:
+                    stars_id = str(_row_get_ci(src, "StarsReferenceID") or "").strip()
+
+            if not ftr:
+                all_ok = False
+                msg = f"[FAIL] TIMING {label}: no FixTradeReportID (query_step_id={qsid})"
+                print(msg)
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+                timing_rows.append(
+                    {
+                        "label": label,
+                        "stars_trade_id": stars_id,
+                        "query_step_id": str(qsid),
+                        "FixTradeReportID": "",
+                        "RequestTime": "",
+                        "ResponseTime": "",
+                        "result": "FAIL",
+                        "reason": "missing FixTradeReportID",
+                    }
+                )
+                continue
+
+            # Pull a log window around the first FixTradeReportID hit.
+            remote_cmd = (
+                f"LOG={json.dumps(log_file)}; ID={json.dumps(ftr)}; "
+                f'N=$(grep -n -F "$ID" "$LOG" 2>/dev/null | tail -1 | cut -d: -f1); '
+                f'if [ -z "$N" ]; then echo "__NOT_FOUND__"; exit 0; fi; '
+                f"START=$((N>50 ? N-50 : 1)); END=$((N+80)); "
+                f'sed -n "${{START}},${{END}}p" "$LOG"'
+            )
+            try:
+                stdout, stderr, exit_code = run_linux_command(
+                    linux_credentials,
+                    remote_cmd,
+                    timeout=timeout_sec,
+                )
+                window = str(stdout or "")
+                if exit_code not in (0, None) and not window.strip() and stderr:
+                    raise RuntimeError(str(stderr).strip()[:300])
+            except Exception as exc:
+                all_ok = False
+                msg = f"[FAIL] TIMING {label}: log fetch error ({exc})"
+                print(msg)
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+                timing_rows.append(
+                    {
+                        "label": label,
+                        "FixTradeReportID": ftr,
+                        "RequestTime": "",
+                        "ResponseTime": "",
+                        "result": "FAIL",
+                        "reason": str(exc)[:300],
+                    }
+                )
+                continue
+
+            if "__NOT_FOUND__" in window or not window.strip():
+                all_ok = False
+                msg = (
+                    f"[FAIL] TIMING {label}: FixTradeReportID={ftr} not found in "
+                    f"{Path(log_file).name}"
+                )
+                print(msg)
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+                timing_rows.append(
+                    {
+                        "label": label,
+                        "FixTradeReportID": ftr,
+                        "RequestTime": "",
+                        "ResponseTime": "",
+                        "result": "FAIL",
+                        "reason": "not in log",
+                    }
+                )
+                continue
+
+            lines = window.splitlines()
+            req_ts = ""
+            resp_ts = ""
+            # Prefer Sending markers that appear before the TEACK response for this FTR.
+            for i, line in enumerate(lines):
+                if (
+                    "Sending message for Transformation" in line
+                    or re.search(r"Sending\s+\d+\s+messages", line)
+                ):
+                    # Only keep if a response for this FTR appears later in the window.
+                    later = "\n".join(lines[i:])
+                    if ftr in later and "Received response message" in later:
+                        m = ts_re.search(line)
+                        if m:
+                            req_ts = m.group(1)
+
+                if "Received response message" in line and ftr in line:
+                    # Prefer TEACK/SPEN (572=FTR) as the trade response.
+                    m = ts_re.search(line)
+                    if m and (not resp_ts or "572=" + ftr in line.replace("\x01", "") or f"572={ftr}" in line):
+                        if "1011=SPEN" in line or "572=" in line or ftr in line:
+                            if not resp_ts or "1011=SPEN" in line or f"572={ftr}" in line:
+                                resp_ts = m.group(1)
+                                if "1011=SPEN" in line or f"572={ftr}" in line:
+                                    # lock in TEACK response; keep scanning only if empty
+                                    pass
+
+            # Second pass: if response still blank, first Received response containing FTR.
+            if not resp_ts:
+                for line in lines:
+                    if "Received response message" in line and ftr in line:
+                        m = ts_re.search(line)
+                        if m:
+                            resp_ts = m.group(1)
+                            break
+
+            # If request blank, take last Sending before first response line with FTR.
+            if not req_ts:
+                resp_idx = None
+                for i, line in enumerate(lines):
+                    if "Received response message" in line and ftr in line:
+                        resp_idx = i
+                        break
+                if resp_idx is not None:
+                    for line in reversed(lines[:resp_idx]):
+                        if (
+                            "Sending message for Transformation" in line
+                            or re.search(r"Sending\s+\d+\s+messages", line)
+                        ):
+                            m = ts_re.search(line)
+                            if m:
+                                req_ts = m.group(1)
+                                break
+
+            elapsed_ms = ""
+            if req_ts and resp_ts:
+                try:
+                    fmt = "%Y-%m-%d %H:%M:%S.%f"
+                    # timestamps may have 3-digit millis
+                    def _parse_ts(s: str) -> datetime:
+                        s2 = s
+                        if "." in s2:
+                            head, frac = s2.split(".", 1)
+                            frac = (frac + "000000")[:6]
+                            s2 = f"{head}.{frac}"
+                        return datetime.strptime(s2, fmt)
+
+                    elapsed_ms = str(
+                        int((_parse_ts(resp_ts) - _parse_ts(req_ts)).total_seconds() * 1000)
+                    )
+                except Exception:
+                    elapsed_ms = ""
+
+            passed = bool(req_ts and resp_ts)
+            if not passed:
+                all_ok = False
+            status = "PASS" if passed else "FAIL"
+            msg = (
+                f"[{status}] TIMING {label}: StarsID={stars_id or '-'} "
+                f"FixTradeReportID={ftr} "
+                f"RequestTime={req_ts or '-'} ResponseTime={resp_ts or '-'} "
+                f"elapsed_ms={elapsed_ms or '-'}"
+            )
+            print(msg)
+            if passed:
+                logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+            else:
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+            timing_rows.append(
+                {
+                    "label": label,
+                    "stars_trade_id": stars_id,
+                    "query_step_id": str(qsid),
+                    "FixTradeReportID": ftr,
+                    "RequestTime": req_ts,
+                    "ResponseTime": resp_ts,
+                    "elapsed_ms": elapsed_ms,
+                    "result": status,
+                    "reason": None if passed else "missing RequestTime and/or ResponseTime",
+                }
+            )
+
+        if run_state is not None:
+            pack = _ensure_match_evidence(run_state)
+            if pack is not None:
+                pack["timings"] = timing_rows
+            run_state["request_response_timings"] = timing_rows
+            if all_ok:
+                run_state.setdefault("python_passed", []).append(
+                    f"step {step_id} extract_request_response_times: all legs have Request/Response times"
+                )
+            else:
+                run_state.setdefault("python_failed", []).append(
+                    f"step {step_id} extract_request_response_times: missing Request/Response times"
+                )
+                if fail_on_missing:
+                    run_state["has_failures"] = True
+
+        if not all_ok and fail_on_missing:
+            raise AssertionError(
+                f"{log_prefix} Step {step_id}: RequestTime/ResponseTime extraction FAILED "
+                f"for one or more legs"
+            )
+        return None
+
+    elif action_type == 'verify_finra_match_audit':
+        """
+        Python hard gate: for each leg, fetch ControlDate/ControlNumber from TRACE_DETAILS,
+        then fetch the matching dashboard row from FINRA_TRACE_MATCH_AUDIT and require
+        dashboard ControlNumber + control date (TradeReportDate / MatchControlDate) to
+        match TRACE_DETAILS for the same trade. JSON pass requires all listed legs.
+        """
+        legs = action.get("legs") or []
+        if not legs:
+            err = (
+                f"{log_prefix} Step {step_id}: verify_finra_match_audit requires "
+                f"'legs' [{{query_step_id, label}}, ...]"
+            )
+            logger.error(sanitize_for_logging(err))
+            print(f"❌ {err}")
+            if run_state is not None:
+                run_state["has_failures"] = True
+                run_state["match_audit_passed"] = False
+            raise ValueError(err)
+
+        table = str(action.get("table") or "dbo.FINRA_TRACE_MATCH_AUDIT")
+        min_rows = int(action.get("min_rows", 1))
+        print(
+            f"\n{log_prefix} Step {step_id}: PYTHON VERIFICATION — "
+            f"FINRA_TRACE_MATCH_AUDIT dashboard ControlDate/ControlNumber "
+            f"must match TRACE_DETAILS (both legs; JSON pass gate)"
+        )
+        logger.info(
+            sanitize_for_logging(
+                f"{log_prefix} Step {step_id}: PYTHON VERIFICATION FINRA_TRACE_MATCH_AUDIT start "
+                f"(dashboard vs TRACE_DETAILS)"
+            )
+        )
+
+        all_ok = True
+        audit_rows: List[Dict[str, Any]] = []
+        for leg in legs:
+            if not isinstance(leg, dict):
+                continue
+            qsid = leg.get("query_step_id")
+            label = str(leg.get("label") or f"step_{qsid}")
+            rows = _query_results_rows_for_step(query_results, qsid)
+            if not rows:
+                all_ok = False
+                msg = f"[FAIL] MATCH_AUDIT {label}: no TRACE_DETAILS keys (query_step_id={qsid})"
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+                print(msg)
+                audit_rows.append(
+                    {
+                        "label": label,
+                        "query_step_id": str(qsid),
+                        "result": "FAIL",
+                        "reason": "missing TRACE_DETAILS keys",
+                    }
+                )
+                continue
+
+            ri = _query_step_row_index(leg, len(rows))
+            src = rows[ri] if isinstance(rows[ri], dict) else {}
+            ph_action = {"query_step_id": qsid, "query_step_row": ri}
+            ctrl_num = _row_get_ci(src, "ControlNumber")
+            ctrl_date = _row_get_ci(src, "ControlDate")
+            ftr = _row_get_ci(src, "FixTradeReportID")
+            ymd = _control_date_yyyymmdd(ctrl_date)
+            iso = _control_date_iso(ctrl_date)
+            cn = "" if ctrl_num is None else str(ctrl_num).strip()
+            ftr_s = "" if ftr is None else str(ftr).strip()
+            if not cn or not (ymd or iso):
+                all_ok = False
+                msg = (
+                    f"[FAIL] MATCH_AUDIT {label}: blank TRACE_DETAILS "
+                    f"ControlDate/ControlNumber (FixTradeReportID={ftr_s})"
+                )
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+                print(msg)
+                audit_rows.append(
+                    {
+                        "label": label,
+                        "query_step_id": str(qsid),
+                        "FixTradeReportID": ftr_s,
+                        "ControlDate": ymd or iso,
+                        "ControlNumber": cn,
+                        "result": "FAIL",
+                        "reason": "blank TRACE_DETAILS control keys",
+                    }
+                )
+                continue
+
+            # Dashboard table has ControlNumber + TradeReportDate / MatchControlDate
+            # (no ControlDate column). Fetch the record(s) for this trade.
+            sql = (
+                f"SELECT TOP 20 MatchControlDate, MatchControlNumber, TradeReportDate, "
+                f"ControlNumber, Cusip, MatchStatus, ReceivedDateTime "
+                f"FROM {table} WHERE CAST(ControlNumber AS varchar(64))='{{ControlNumber}}' AND ("
+                f"CONVERT(varchar(8), TradeReportDate, 112)='{{ControlDate}}' OR "
+                f"CONVERT(date, TradeReportDate)=CONVERT(date, '{{ControlDate_ISO}}') OR "
+                f"CAST(MatchControlDate AS varchar(32))='{{ControlDate}}' OR "
+                f"CAST(MatchControlDate AS varchar(32)) LIKE '{{ControlDate_ISO}}%'"
+                f") ORDER BY ReceivedDateTime DESC"
+            )
+            sql = _format_text_from_query(sql, query_results, ph_action)
+
+            try:
+                cursor.execute(sql)
+                dash_cols = [d[0] for d in (cursor.description or [])]
+                dash_raw = cursor.fetchall() or []
+            except Exception as exc:
+                all_ok = False
+                msg = f"[FAIL] MATCH_AUDIT {label}: dashboard query error ({exc})"
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+                print(msg)
+                audit_rows.append(
+                    {
+                        "label": label,
+                        "query_step_id": str(qsid),
+                        "ControlDate": ymd or iso,
+                        "ControlNumber": cn,
+                        "FixTradeReportID": ftr_s,
+                        "result": "FAIL",
+                        "reason": str(exc)[:300],
+                    }
+                )
+                continue
+
+            dash_dicts: List[Dict[str, Any]] = []
+            for raw in dash_raw:
+                if isinstance(raw, dict):
+                    dash_dicts.append(raw)
+                else:
+                    dash_dicts.append(
+                        {dash_cols[i]: raw[i] for i in range(min(len(dash_cols), len(raw)))}
+                    )
+            cnt = len(dash_dicts)
+
+            print(
+                f"  TRACE_DETAILS {label}: ControlDate={ymd or iso} "
+                f"ControlNumber={cn} FixTradeReportID={ftr_s or '-'}"
+            )
+
+            if cnt < min_rows:
+                all_ok = False
+                msg = (
+                    f"[FAIL] MATCH_AUDIT {label}: no dashboard row for "
+                    f"ControlDate={ymd or iso} ControlNumber={cn} (rows={cnt})"
+                )
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+                print(msg)
+                audit_rows.append(
+                    {
+                        "label": label,
+                        "query_step_id": str(qsid),
+                        "ControlDate": ymd or iso,
+                        "ControlNumber": cn,
+                        "FixTradeReportID": ftr_s,
+                        "dashboard_ControlDate": "",
+                        "dashboard_ControlNumber": "",
+                        "cnt": cnt,
+                        "min_rows": min_rows,
+                        "result": "FAIL",
+                        "reason": "no MATCH_AUDIT dashboard row",
+                    }
+                )
+                continue
+
+            # Compare dashboard ControlNumber + control date to TRACE_DETAILS.
+            best: Optional[Dict[str, Any]] = None
+            for drow in dash_dicts:
+                d_cn_raw = _row_get_ci(drow, "ControlNumber")
+                d_cn = "" if d_cn_raw is None else str(d_cn_raw).strip()
+                trd = _row_get_ci(drow, "TradeReportDate")
+                mcd = _row_get_ci(drow, "MatchControlDate")
+                d_ymd = _control_date_yyyymmdd(trd) or _control_date_yyyymmdd(mcd)
+                num_ok = d_cn == cn
+                date_ok = bool(d_ymd) and d_ymd == (ymd or "")
+                if not date_ok and iso:
+                    d_iso = _control_date_iso(trd) or _control_date_iso(mcd)
+                    date_ok = bool(d_iso) and d_iso == iso
+                rcv = _row_get_ci(drow, "ReceivedDateTime")
+                cusip = _row_get_ci(drow, "Cusip")
+                mcn_raw = _row_get_ci(drow, "MatchControlNumber")
+                mcn = "" if mcn_raw is None else str(mcn_raw).strip()
+                dash_fields = {
+                    "dashboard_ControlNumber": d_cn,
+                    "dashboard_ControlDate": d_ymd
+                    or _control_date_yyyymmdd(mcd)
+                    or ("" if mcd is None else str(mcd).strip()),
+                    "TradeReportDate": "" if trd is None else str(trd).strip(),
+                    "MatchControlDate": "" if mcd is None else str(mcd).strip(),
+                    "MatchControlNumber": mcn,
+                    "MatchStatus": (
+                        ""
+                        if _row_get_ci(drow, "MatchStatus") is None
+                        else str(_row_get_ci(drow, "MatchStatus")).strip()
+                    ),
+                    "ReceivedDateTime": "" if rcv is None else str(rcv).strip(),
+                    "Cusip": "" if cusip is None else str(cusip).strip(),
+                }
+                if num_ok and date_ok:
+                    # Prefer true SPMA rows: MatchControlNumber != ControlNumber
+                    # (shared 22028). Skip stale rows where they were equal.
+                    distinct_mcn = bool(mcn) and mcn != d_cn
+                    if distinct_mcn:
+                        best = {**dash_fields, "keys_match": True}
+                        break
+                    if best is None or not best.get("keys_match"):
+                        best = {**dash_fields, "keys_match": True}
+                    continue
+                if best is None:
+                    best = {
+                        **dash_fields,
+                        "keys_match": False,
+                        "num_ok": num_ok,
+                        "date_ok": date_ok,
+                    }
+
+            passed = bool(best and best.get("keys_match"))
+            if not passed:
+                all_ok = False
+            status = "PASS" if passed else "FAIL"
+            d_cn_out = (best or {}).get("dashboard_ControlNumber", "")
+            d_cd_out = (best or {}).get("dashboard_ControlDate", "")
+            # Prefer explicit JSON leg stars_trade_id; else prior TRACE_DETAILS evidence.
+            stars_id = str(leg.get("stars_trade_id") or "").strip()
+            if not stars_id and run_state is not None:
+                for fk in ((_ensure_match_evidence(run_state) or {}).get("fix_keys") or []):
+                    if str(fk.get("step_id")) == str(qsid) and fk.get("stars_trade_id"):
+                        stars_id = str(fk.get("stars_trade_id")).strip()
+                        break
+            print(
+                f"  DASHBOARD(MATCH_AUDIT) {label}: StarsID={stars_id or '-'} "
+                f"ControlDate={d_cd_out} ControlNumber={d_cn_out} "
+                f"ReceivedDateTime={(best or {}).get('ReceivedDateTime', '')} "
+                f"TradeReportDate={(best or {}).get('TradeReportDate', '')} "
+                f"MatchControlDate={(best or {}).get('MatchControlDate', '')}"
+            )
+            msg = (
+                f"[{status}] MATCH_AUDIT {label}: StarsID={stars_id or '-'} "
+                f"details(ControlDate={ymd or iso},ControlNumber={cn}) "
+                f"dashboard(ControlDate={d_cd_out},ControlNumber={d_cn_out},"
+                f"ReceivedDateTime={(best or {}).get('ReceivedDateTime', '')}) "
+                f"rows={cnt}"
+            )
+            if passed:
+                logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+            else:
+                logger.error(sanitize_for_logging(f"{log_prefix} Step {step_id}: {msg}"))
+            print(msg)
+            audit_rows.append(
+                {
+                    "label": label,
+                    "stars_trade_id": stars_id,
+                    "query_step_id": str(qsid),
+                    "ControlDate": ymd or iso,
+                    "ControlNumber": cn,
+                    "FixTradeReportID": ftr_s,
+                    "dashboard_ControlDate": d_cd_out,
+                    "dashboard_ControlNumber": d_cn_out,
+                    "TradeReportDate": (best or {}).get("TradeReportDate", ""),
+                    "MatchControlDate": (best or {}).get("MatchControlDate", ""),
+                    "MatchControlNumber": (best or {}).get("MatchControlNumber", ""),
+                    "ReceivedDateTime": (best or {}).get("ReceivedDateTime", ""),
+                    "Cusip": (best or {}).get("Cusip", ""),
+                    "MatchStatus": (best or {}).get("MatchStatus", ""),
+                    "cnt": cnt,
+                    "min_rows": min_rows,
+                    "result": status,
+                    "reason": (
+                        None
+                        if passed
+                        else "dashboard ControlDate/ControlNumber != TRACE_DETAILS"
+                    ),
+                }
+            )
+
+        if run_state is not None:
+            pack = _ensure_match_evidence(run_state)
+            if pack is not None:
+                pack["match_audit"] = audit_rows
+            run_state["match_audit_passed"] = bool(all_ok)
+            run_state["match_audit_legs"] = audit_rows
+            if not all_ok:
+                run_state["has_failures"] = True
+                run_state.setdefault("python_failed", []).append(
+                    f"step {step_id} verify_finra_match_audit: dashboard "
+                    f"ControlDate/ControlNumber mismatch vs TRACE_DETAILS"
+                )
+            else:
+                run_state.setdefault("python_passed", []).append(
+                    f"step {step_id} verify_finra_match_audit: dashboard "
+                    f"ControlDate/ControlNumber match TRACE_DETAILS (all legs)"
+                )
+
+        _write_python_verification_log(
+            run_state,
+            testcase_id=testcase_id,
+            step_id=step_id,
+            logger=logger,
+            sanitize_for_logging=sanitize_for_logging,
+            log_prefix=log_prefix,
+        )
+
+        overall = "PASS" if all_ok and not (run_state or {}).get("has_failures") else (
+            "PASS (MATCH_AUDIT)" if all_ok else "FAIL"
+        )
+        if (run_state or {}).get("has_failures") and not all_ok:
+            overall = "FAIL"
+        elif all_ok and (run_state or {}).get("has_failures"):
+            overall = "FAIL (earlier steps)"
+        elif all_ok:
+            overall = "PASS"
+
+        print(
+            f"{log_prefix} Step {step_id}: PYTHON VERIFICATION OVERALL={overall} "
+            f"match_audit_passed={all_ok}"
+        )
+        logger.info(
+            sanitize_for_logging(
+                f"{log_prefix} Step {step_id}: PYTHON VERIFICATION OVERALL={overall} "
+                f"match_audit_passed={all_ok}"
+            )
+        )
+        if not all_ok and bool(action.get("fail_on_error", True)):
+            raise AssertionError(
+                f"{log_prefix} Step {step_id}: FINRA_TRACE_MATCH_AUDIT Python verification FAILED "
+                f"— dashboard ControlDate/ControlNumber must match TRACE_DETAILS for both legs"
+            )
+        return None
+
     elif action_type == 'assert_linux_output':
         if not linux_output or step_id not in linux_output:
             error_msg = f"{log_prefix} Step {step_id}: No linux command output available for assertion (run a 'linux' action first in this step)"
             logger.error(sanitize_for_logging(error_msg))
             print(f"❌ {error_msg}")
+            _append_match_evidence_log(
+                run_state,
+                step_id=step_id,
+                kind="assert_linux_output",
+                passed=False,
+                operator=str(action.get("operator") or ""),
+                expected=action.get("expected"),
+                actual="(no linux output)",
+                message=str(action.get("message") or "")[:300],
+            )
+            if run_state is not None:
+                run_state["has_failures"] = True
             raise AssertionError(error_msg)
         data = linux_output[step_id]
         stdout = data.get('stdout', '')
@@ -1497,6 +2566,22 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
         else:
             logger.warning(sanitize_for_logging(f"{log_prefix} Step {step_id}: Unknown assert_linux_output operator '{operator}', treating as not_empty"))
             passed = bool(output_stripped)
+        try:
+            actual_for_pack: Any = int(output_stripped.split()[0]) if output_stripped.split() else 0
+        except (ValueError, IndexError):
+            actual_for_pack = output_stripped[:200]
+        _append_match_evidence_log(
+            run_state,
+            step_id=step_id,
+            kind="assert_linux_output",
+            command="",
+            stdout_snippet=output_stripped[:400],
+            passed=passed,
+            operator=operator,
+            expected=expected,
+            actual=actual_for_pack,
+            message=message,
+        )
         if passed:
             success_msg = f"{log_prefix} Step {step_id}: ✅ ASSERT_LINUX_OUTPUT PASSED - operator={operator}"
             logger.info(sanitize_for_logging(success_msg))
@@ -1506,6 +2591,8 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             error_msg = f"{log_prefix} Step {step_id}: ❌ ASSERT_LINUX_OUTPUT FAILED - {err_detail}"
             logger.error(sanitize_for_logging(error_msg))
             print(error_msg)
+            if run_state is not None:
+                run_state["has_failures"] = True
             raise AssertionError(error_msg)
         return None
 
@@ -1513,7 +2600,8 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
         # Provide helpful error message with supported action types
         supported_types = [
             'sql', 'commit', 'rollback', 'select', 'assert', 'compare', 'sleep', 'wait', 'print',
-            'linux', 'windows', 'assert_linux_output', 'verify_fix_tags',
+            'linux', 'windows', 'assert_linux_output', 'verify_finra_match_audit',
+            'extract_request_response_times', 'verify_fix_tags',
             'llm_validate_commission', 'llm_validate_transacttime',
             'verify_gateway_log_patterns',
             'verify_gateway_logs_clean', 'python_gateway_log_summary', 'llm_gateway_log_summary',
@@ -1695,6 +2783,8 @@ def process_json_file(json_file_path: Path) -> None:
                 'analysis_log_dir': str(case_log_dir),
                 'analysis_log_stem': json_stem,
                 'security_type': _SECURITY_TYPE_SP,
+                'testcase_id': str(testcase_id),
+                'match_evidence': {'db': [], 'logs': [], 'testcase_id': str(testcase_id)},
             }
             begin_toe_excel_run(
                 run_state,
@@ -1706,8 +2796,11 @@ def process_json_file(json_file_path: Path) -> None:
             json_filename = json_file_path.name
             default_db_name = next(iter(creds_by_name))
             ollama_config = dict(testcase.get('ollama') or {})
-            ollama_config.setdefault('analysis_log_dir', str(case_log_dir))
-            ollama_config.setdefault('security_type', _SECURITY_TYPE_SP)
+            # Always use the per-testcase folder (ignore JSON analysis_log_dir=logs/SP).
+            ollama_config['analysis_log_dir'] = str(case_log_dir)
+            ollama_config['security_type'] = _SECURITY_TYPE_SP
+            run_state['analysis_log_dir'] = str(case_log_dir)
+            run_state['case_log_dir'] = str(case_log_dir)
 
             for step in steps:
                 # Resolve which database this step uses

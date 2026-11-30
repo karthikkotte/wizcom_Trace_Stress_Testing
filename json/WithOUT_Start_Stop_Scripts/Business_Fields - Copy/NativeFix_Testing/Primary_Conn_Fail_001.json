@@ -1,0 +1,323 @@
+{
+  "testcase_id": "Primary_Conn_Fail_001",
+  "description": "FINRA primary connectivity fail (NativeFix) with FINRA simulator secondary stop/start. Run with Nemo, Gem, or Rates runner.",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "steps": [
+    {
+      "step_id": "-0",
+      "title": "Remove all trace_gateway_NativeFix logs",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/utils/removeAllLogs.sh"
+        },
+        {
+          "print": "# sleep 10"
+        }
+      ]
+    },
+    {
+      "step_id": "-1",
+      "title": "Stop FIX simulator primary (local)",
+      "actions": [
+        {
+          "type": "windows",
+          "windows_command": "D:\\Wizcom\\pythonPrograms\\JPM\\Trace\\Fix_Simulator_Wizcom\\fix-simulator\\stop-primary.bat"
+        },
+        {
+          "type": "sleep",
+          "seconds": 10
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Start trace_gateway (SSH 192.168.1.14:22)",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/start.sh"
+        },
+        {
+          "print": "# sleep 15"
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Start FINRA simulator secondary",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/start_secondary.sh"
+        },
+        {
+          "print": "# sleep 180"
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='Primary_Conn_Fail_001'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='Primary_Conn_Fail_001'"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Verify PRIMARY SP session failure and secondary recovery in FNRA_SP event.log",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Verify FIX.4.4-JPMS_44B1-FNRA_SP.event.log: primary ConnectException on 192.168.1.43:45001, then MINA/logon on 192.168.1.14"
+        },
+        {
+          "type": "verify_gateway_log_patterns",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/fix/logs/FIX.4.4-JPMS_44B1-FNRA_SP.event.log",
+          "tail_lines": 100000,
+          "timeout": 120,
+          "fail_on_missing": true,
+          "poll_timeout_seconds": 90,
+          "poll_interval_seconds": 5,
+          "sending_logon": [],
+          "received_logon": [],
+          "line_patterns": [
+            {
+              "label": "Session FIX.4.4 JPMS/44B1->FNRA/SP schedule is daily",
+              "parts": [
+                "Session FIX.4.4:JPMS/44B1->FNRA/SP schedule is daily"
+              ]
+            },
+            {
+              "label": "Created session FIX.4.4 JPMS/44B1->FNRA/SP",
+              "parts": [
+                "Created session: FIX.4.4:JPMS/44B1->FNRA/SP"
+              ]
+            },
+            {
+              "label": "Configured socket addresses for primary host",
+              "parts": [
+                "Configured socket addresses for session:",
+                "/192.168.1.43:45001"
+              ]
+            },
+            {
+              "label": "ConnectException to primary with retry",
+              "parts": [
+                "java.net.ConnectException during connection to /192.168.1.43:45001",
+                "Connection refused",
+                "Next retry in 30000 milliseconds"
+              ]
+            },
+            {
+              "label": "MINA session created on secondary local address",
+              "parts": [
+                "MINA session created: local=/192.168.1.14:"
+              ]
+            },
+            {
+              "label": "Initiated logon request",
+              "parts": [
+                "Initiated logon request"
+              ]
+            },
+            {
+              "label": "Received logon",
+              "parts": [
+                "Received logon"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Verify SECONDARY connectivity, LOGON, and HEARTBEAT in trace-gateway.log",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Verify trace-gateway.log: SECONDARY session on 192.168.1.14, primary switch host 192.168.1.43, Sending LOGON for JPMS|TS/SP/CA"
+        },
+        {
+          "type": "verify_gateway_log_patterns",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-gateway.log",
+          "tail_lines": 100000,
+          "timeout": 120,
+          "fail_on_missing": true,
+          "sending_logon": [],
+          "received_logon": [],
+          "line_patterns": [
+            {
+              "label": "JPMS|TS- Session Connected On Host (secondary 192.168.1.14:45009)",
+              "parts": [
+                "JPMS|TS- Session Connected On Host",
+                "--> [192.168.1.14:45009]"
+              ]
+            },
+            {
+              "label": "JPMS|TS- On next LOGOUT switch to primary (192.168.1.43:45003)",
+              "parts": [
+                "JPMS|TS- On next LOGOUT, Session connection will switch to Host",
+                "--> [192.168.1.43:45003]"
+              ]
+            },
+            {
+              "label": "JPMS|TS Sending LOGON on secondary session",
+              "parts": [
+                "JPMS|TS-[192.168.1.14:45009]",
+                "--> Sending LOGON message"
+              ]
+            },
+            {
+              "label": "JPMS|CA- Session Connected On Host (secondary 192.168.1.14:45008)",
+              "parts": [
+                "JPMS|CA- Session Connected On Host",
+                "--> [192.168.1.14:45008]"
+              ]
+            },
+            {
+              "label": "JPMS|CA- On next LOGOUT switch to primary (192.168.1.43:45002)",
+              "parts": [
+                "JPMS|CA- On next LOGOUT, Session connection will switch to Host",
+                "--> [192.168.1.43:45002]"
+              ]
+            },
+            {
+              "label": "JPMS|CA Sending LOGON on secondary session",
+              "parts": [
+                "JPMS|CA-[192.168.1.14:45008]",
+                "--> Sending LOGON message"
+              ]
+            },
+            {
+              "label": "JPMS|SP- Session Connected On Host (secondary 192.168.1.14:45007)",
+              "parts": [
+                "JPMS|SP- Session Connected On Host",
+                "--> [192.168.1.14:45007]"
+              ]
+            },
+            {
+              "label": "JPMS|SP- On next LOGOUT switch to primary (192.168.1.43:45001)",
+              "parts": [
+                "JPMS|SP- On next LOGOUT, Session connection will switch to Host",
+                "--> [192.168.1.43:45001]"
+              ]
+            },
+            {
+              "label": "JPMS|SP Sending LOGON on secondary session",
+              "parts": [
+                "JPMS|SP-[192.168.1.14:45007]",
+                "--> Sending LOGON message"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        },
+        {
+          "type": "print",
+          "message": "After LOGON: verify Received HEARTBEAT (JPMS|XX-[host:port] --> ..., IP not fixed in pattern)"
+        },
+        {
+          "type": "verify_gateway_log_patterns",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-gateway.log",
+          "tail_lines": 100000,
+          "timeout": 120,
+          "fail_on_missing": true,
+          "poll_timeout_seconds": 90,
+          "poll_interval_seconds": 5,
+          "sending_logon": [],
+          "received_logon": [],
+          "line_patterns": [
+            [
+              "JPMS|CA-[",
+              "] --> Received HEARTBEAT message"
+            ],
+            [
+              "JPMS|SP-[",
+              "] --> Received HEARTBEAT message"
+            ],
+            [
+              "JPMS|TS-[",
+              "] --> Received HEARTBEAT message"
+            ]
+          ]
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Verify FNRA LOGON received (TS, SP, CA) in trace_gateway_NativeFix log",
+      "actions": [
+        {
+          "type": "print",
+          "message": "Verify trace_gateway_NativeFix trace-service.log: Session LOGON received from FNRA for JPMS (TS, SP, CA)"
+        },
+        {
+          "type": "verify_gateway_log_patterns",
+          "log_file": "/home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log",
+          "tail_lines": 100000,
+          "timeout": 120,
+          "fail_on_missing": true,
+          "sending_logon": [],
+          "received_logon": [
+            "Session LOGON received from FNRA-[TS] for JPMS",
+            "Session LOGON received from FNRA-[SP] for JPMS",
+            "Session LOGON received from FNRA-[CA] for JPMS"
+          ]
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Stop FIX simulator primary (local)",
+      "actions": [
+        {
+          "type": "windows",
+          "windows_command": "D:\\Wizcom\\pythonPrograms\\JPM\\Trace\\Fix_Simulator_Wizcom\\fix-simulator\\stop-primary.bat"
+        },
+        {
+          "type": "sleep",
+          "seconds": 10
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+---
+description: TRACE memory reject and TRACE_DETAILS TradeStatus conventions
+alwaysApply: true
+---
+
+# TRACE memory reject price
+
+When building or editing TRACE regression / reject testcases:
+
+- **Memory reject** is triggered by setting `pr_imnt_trd_trcy=555` on the trigger UPDATE (NEW or CORR).
+- Do **not** use `555` on paths that should ACK; use a valid price (e.g. `100` / `110`).
+- After NEW reject, a CORR is often **Sent as New** (`TradeType=N`, `MessageType=M`).
+- **Economic CORR** (e.g. `Gem_Reg_Rej_001`): valid price change (e.g. `110`) → Mod ACK.
+- **Non-Economic CORR with 555** (e.g. `Gem_Reg_Rej_002`): Sent-as-New + Reject (`R`) because price stays `555` (e.g. with `id_jpm_mpid=JPMD`).
+- **NEW Reject then CANC** (e.g. `Gem_Reg_Rej_003`): after NEW reject, CANC only (no CORR) stays `DNR` — not Sent.
+- **NEW Reject only** (e.g. `Gem_Reg_Rej_004`): NEW with `555` → Reject (`R`); optional TRACE_DETAILS reprice → NEW ACK (`T`).
+- **NEW ACK → Mod-1 Reject → Mod-2 Economic ACK** (e.g. `Gem_Reg_Rej_005`): NEW → `T`; Mod-1 `555` → `R`; Mod-2 economic → Mod ACK (`W`).
+- **NEW ACK → Mod-1 Economic Reject → Mod-2 Non-Economic DND** (e.g. `Gem_Reg_Rej_006`): NEW → `T`; Mod-1 economic `555` → `R`; Mod-2 non-econ (price=100) → `trace_status=DND`, TRACE_DETAILS `TradeStatus=D`.
+- **NEW ACK → CORR Economic Reject → CANC ACK** (e.g. `Gem_Reg_Rej_007`): NEW → `T`; CORR economic `555` → `R`; CANC → Cancel ACK (`C`).
+- **NEW ACK → CANC Reject → CORR Economic ACK** (e.g. `Gem_Reg_Rej_008`): NEW → `T`; then `UPDATE TRACE_DETAILS SET Price=555` on NEW; CANC → `R`; then `UPDATE TRACE_DETAILS SET Price=100` on NEW; CORR economic `110` → Mod ACK (`W`).
+- **NEW ACK → Cancel-1 Reject → Cancel-2 ACK** (e.g. `Gem_Reg_Rej_009`): NEW → `T`; then `UPDATE TRACE_DETAILS SET Price=555` on NEW; Cancel-1 → `R`; then `UPDATE TRACE_DETAILS SET Price=100` on NEW; Cancel-2 → Cancel ACK (`C`).
+- **NEW ACK → CORR-1 Non-Econ DNR → CANC ACK → CORR-2 Econ ACK** (e.g. `Gem_Reg_Rej_010`): NEW → `T`; CORR-1 non-econ price=`100` → `trace_status=DNR`, TRACE_DETAILS `TradeStatus=D`; CANC → `C`; CORR-2 economic `110` → Mod ACK (`W`).
+- **NEW ACK → CORR Non-Econ DNR → Cancel-1 ACK → Cancel-2 DNR** (e.g. `Gem_Reg_Rej_011`): NEW → `T`; CORR non-econ → `DNR`/`D`; Cancel-1 → `C`; Cancel-2 → `DNR`/`D`.
+
+To make **Cancel Reject**, after NEW ACK update `TRACE_DETAILS` NEW `Price=555` (tranID=1) before triggering CANC.
+To make the **next Cancel/CORR ACK** after a Cancel Reject, restore `TRACE_DETAILS` NEW `Price=100` before that next step.
+
+# TRACE_DETAILS TradeStatus conventions (Gem Rej)
+
+Do **not** assert Pending (`P`) unless the user explicitly asks.
+
+| Outcome | TradeStatus |
+|---------|-------------|
+| NEW ACK | `T` |
+| Mod / CORR ACK | `W` |
+| Cancel ACK | `C` |
+| Reject (NEW, Mod, or Cancel) | `R` |
+| DND / not reported | `D` |
+
+`trace_status=RT` (sent to FINRA) asserts are fine; only skip TRACE_DETAILS Pending (`P`).
+For Non-Economic Mod that is not sent, expect `trace_status=DND` and `TradeStatus=D`.

@@ -227,7 +227,10 @@ def json_file_log_stem(json_path: Path) -> str:
 def per_json_case_log_dir(security_type: str, json_path: Path) -> Path:
     """
     Per-JSON log directory: ``logs/{CA|TS|SP}/{json_stem}/``.
-    All logs for one JSON testcase file are written under this folder.
+
+    **All** artifacts for that testcase belong here only:
+    CompleteDetails, Console, Python, Ollama (model-named), master_runner_*, LLM sidecars.
+    Do not scatter into ``logs/master/runs`` or ``logs/llm_analysis``.
     """
     case_dir = stress_log_root_for_type(security_type) / json_file_log_stem(json_path)
     case_dir.mkdir(parents=True, exist_ok=True)
@@ -256,15 +259,39 @@ def suite_console_log_name(stem: str, security_type: str = "") -> str:
 
 
 def suite_python_log_name(stem: str, security_type: str = "") -> str:
-    """Python analysis: trace-StressTesting-python_{stem}_PYTHON.log"""
+    """Python analysis (single file): trace-StressTesting-python_{stem}_PYTHON.log"""
     safe = _suite_log_stem(stem, security_type)
     return f"trace-StressTesting-python_{safe}_PYTHON.log"
 
 
-def suite_deepseek_log_name(stem: str, security_type: str = "") -> str:
-    """DeepSeek analysis: trace-StressTesting-deepseek_{stem}_DeepSeek.log"""
+def sanitize_ollama_model_for_log_filename(model: str = "") -> str:
+    """Turn ``qwen2.5:14b`` into a filesystem-safe token ``qwen2.5-14b``."""
+    raw = (model or "").strip() or "ollama"
+    # Drop scheme/host if a full URL was passed by mistake
+    if "://" in raw:
+        raw = raw.rsplit("/", 1)[-1] or "ollama"
+    safe = re.sub(r"[^\w.\-]+", "-", raw, flags=re.UNICODE)
+    safe = re.sub(r"-{2,}", "-", safe).strip("-._")
+    return safe or "ollama"
+
+
+def suite_ollama_log_name(
+    stem: str, security_type: str = "", model: str = ""
+) -> str:
+    """
+    Single Ollama analysis log, named with the real model:
+
+    ``trace-StressTesting-ollama_{stem}_{model}.log``
+    e.g. ``trace-StressTesting-ollama_SP_001_Match_New_Pair_qwen2.5-14b.log``
+    """
     safe = _suite_log_stem(stem, security_type)
-    return f"trace-StressTesting-deepseek_{safe}_DeepSeek.log"
+    model_part = sanitize_ollama_model_for_log_filename(model)
+    return f"trace-StressTesting-ollama_{safe}_{model_part}.log"
+
+
+def suite_deepseek_log_name(stem: str, security_type: str = "", model: str = "") -> str:
+    """Backward-compatible alias → :func:`suite_ollama_log_name`."""
+    return suite_ollama_log_name(stem, security_type=security_type, model=model or "ollama")
 
 
 def unlink_log_file_quiet(path: Path) -> None:
@@ -412,14 +439,14 @@ class StressAnalysisLogPaths:
     """
     Dedicated analysis logs (separate from main run + console capture).
 
+    One file per role (no short-name duplicates, no hard-coded DeepSeek branding):
+
     | File | Purpose |
     |------|---------|
     | trace-StressTesting_{stem}_CompleteDetails.log | Full test run (all steps) |
     | trace-StressTesting-console_{stem}_Console.log | Stdout/console mirror |
-    | trace-StressTesting-python_{stem}_PYTHON.log | Python-only analysis |
-    | trace-StressTesting-deepseek_{stem}_DeepSeek.log | DeepSeek-only analysis |
-    | {stem}-python.log | Short name, same Python content |
-    | {stem}-deepseek.log | Short name, same DeepSeek content |
+    | trace-StressTesting-python_{stem}_PYTHON.log | Python validation only |
+    | trace-StressTesting-ollama_{stem}_{model}.log | Single Ollama model analysis |
     """
 
     stem: str
@@ -427,36 +454,54 @@ class StressAnalysisLogPaths:
     suite_main: Path
     suite_console: Path
     suite_python: Path
-    suite_deepseek: Path
-    short_python: Path
-    short_deepseek: Path
+    suite_ollama: Path
+    model: str = ""
+
+    @property
+    def suite_deepseek(self) -> Path:
+        """Alias for older callers."""
+        return self.suite_ollama
+
+    @property
+    def short_python(self) -> Path:
+        """Deprecated: short twin removed; points at the single python log."""
+        return self.suite_python
+
+    @property
+    def short_deepseek(self) -> Path:
+        """Deprecated: short twin removed; points at the single ollama log."""
+        return self.suite_ollama
 
     def paths_for(self, analyzer: str) -> List[Path]:
-        if analyzer == "python":
-            return [self.suite_python, self.short_python]
-        if analyzer == "deepseek":
-            return [self.suite_deepseek, self.short_deepseek]
-        raise ValueError(f"analyzer must be 'python' or 'deepseek', got {analyzer!r}")
+        key = (analyzer or "").strip().lower()
+        if key == "python":
+            return [self.suite_python]
+        if key in ("ollama", "deepseek", "llm"):
+            return [self.suite_ollama]
+        raise ValueError(
+            f"analyzer must be 'python' or 'ollama' (alias deepseek/llm), got {analyzer!r}"
+        )
 
 
 def resolve_stress_analysis_log_paths(
     log_dir: Union[str, Path],
     stem: str,
     security_type: str = "",
+    model: str = "",
 ) -> StressAnalysisLogPaths:
-    """Build suite + short filenames for a testcase_id / StarsID stem inside ``log_dir``."""
+    """Build one CompleteDetails + console + python + ollama path set under ``log_dir``."""
     safe = _suite_log_stem(stem, security_type)
     root = Path(log_dir)
     root.mkdir(parents=True, exist_ok=True)
+    model_name = (model or "").strip()
     return StressAnalysisLogPaths(
         stem=safe,
         log_dir=root,
         suite_main=root / suite_complete_details_log_name(stem, security_type),
         suite_console=root / suite_console_log_name(stem, security_type),
         suite_python=root / suite_python_log_name(stem, security_type),
-        suite_deepseek=root / suite_deepseek_log_name(stem, security_type),
-        short_python=root / f"{safe}-python.log",
-        short_deepseek=root / f"{safe}-deepseek.log",
+        suite_ollama=root / suite_ollama_log_name(stem, security_type, model=model_name),
+        model=model_name,
     )
 
 
@@ -467,16 +512,24 @@ def format_analysis_log_header(
     testcase_id: str,
     step_id: str,
     paths: StressAnalysisLogPaths,
+    model: str = "",
 ) -> str:
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     sid = stars_line_token()
+    model_label = (model or getattr(paths, "model", "") or "").strip()
+    analyzer_label = (analyzer or "").strip().upper()
+    if analyzer_label in ("DEEPSEEK", "LLM"):
+        analyzer_label = "OLLAMA"
+    if model_label:
+        analyzer_label = f"{analyzer_label}/{model_label}"
     lines = [
         "",
         BLOCK_SEP,
-        f"{sid} | {heading} | analyzer={analyzer.upper()}".center(BLOCK_WIDTH)[:BLOCK_WIDTH],
+        f"{sid} | {heading} | analyzer={analyzer_label}".center(BLOCK_WIDTH)[:BLOCK_WIDTH],
         f"  testcase_id: {testcase_id}".ljust(BLOCK_WIDTH)[:BLOCK_WIDTH],
         f"  step_id: {step_id}".ljust(BLOCK_WIDTH)[:BLOCK_WIDTH],
         f"  timestamp: {ts}".ljust(BLOCK_WIDTH)[:BLOCK_WIDTH],
+        f"  model: {model_label or '(n/a)'}".ljust(BLOCK_WIDTH)[:BLOCK_WIDTH],
         f"  suite log:     {paths.suite_main.name}".ljust(BLOCK_WIDTH)[:BLOCK_WIDTH],
         f"  console log:   {paths.suite_console.name}".ljust(BLOCK_WIDTH)[:BLOCK_WIDTH],
         f"  THIS FILE:     {analyzer} analysis (not mixed with main run log)".ljust(BLOCK_WIDTH)[
@@ -497,14 +550,16 @@ def write_stress_analysis_log(
     testcase_id: str,
     step_id: str = "",
     mode: str = "w",
+    model: str = "",
 ) -> List[Path]:
-    """Write the same content to suite + short analysis log files for python or deepseek."""
+    """Write analysis content to a single dedicated file (python or ollama)."""
     header = format_analysis_log_header(
         analyzer=analyzer,
         heading=heading,
         testcase_id=testcase_id,
         step_id=step_id,
         paths=paths,
+        model=model or paths.model,
     )
     payload = header + (body or "") + ("\n" if body and not body.endswith("\n") else "")
     written: List[Path] = []

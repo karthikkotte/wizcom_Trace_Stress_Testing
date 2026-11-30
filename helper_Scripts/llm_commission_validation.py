@@ -245,7 +245,11 @@ def mic_fix_tag60_json_outbound_summary(
 
 
 def _effective_llm_sidecar_log_dir(explicit: Optional[Path]) -> Path:
-    """Sidecar directory: explicit from runner, else env, else legacy default."""
+    """
+    Sidecar directory: explicit per-testcase folder from runner (preferred),
+    else ``TRACE_LLM_ANALYSIS_LOG_DIR``, else legacy ``logs/llm_analysis``.
+    Callers should pass the case folder so logs stay with CompleteDetails/Ollama/Python.
+    """
     if explicit is not None:
         return Path(explicit)
     return Path(os.environ.get("TRACE_LLM_ANALYSIS_LOG_DIR", "logs/llm_analysis"))

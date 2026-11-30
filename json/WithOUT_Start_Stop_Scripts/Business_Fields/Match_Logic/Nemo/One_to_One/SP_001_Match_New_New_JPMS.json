@@ -79,7 +79,7 @@
         },
         {
           "type": "sql",
-          "statement": "UPDATE trace_trades SET trace_status=null, id_sts_trd='NEW',id_typ_trd_stars='S', id_cpty_mpid='JPMB', id_jpm_mpid='JPMS', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='',  buyer_commission=9.99, seller_commission=9.99 WHERE stars_trade_id='SP_001_Match_New_New_JPMS' AND id_ver_fo=1"
+          "statement": "UPDATE trace_trades SET trace_status=null, id_sts_trd='NEW',id_typ_trd_stars='S', id_cpty_mpid='JPMB', id_jpm_mpid='JPMS', id_scty_jpm='44891RAD2', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', security_symbol=null, buyer_commission=9.99, seller_commission=9.99 WHERE stars_trade_id='SP_001_Match_New_New_JPMS' AND id_ver_fo=1"
         },
         {
           "type": "commit"

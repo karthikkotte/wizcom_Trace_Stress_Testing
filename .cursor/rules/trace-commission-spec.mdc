@@ -1,0 +1,19 @@
+---
+description: Use TRACE Commission & NoRemunerationIndicator spec when working on commission/TRACE testcases
+globs: json/**/*.json,**/process_json*.py,docs/**/*
+alwaysApply: false
+---
+
+# TRACE Commission & NoRemunerationIndicator
+
+When working on TRACE testcases, commission reporting, or validation logic:
+
+1. **Read the authoritative spec**: `docs/comission.md` contains the full TRACE Commission & NoRemunerationIndicator Technical Specification (field metadata, business rules, testing matrix, reject codes, and AI validation order).
+
+2. **Use it for**:
+   - Generating or validating JSON testcases (e.g. commission scenarios)
+   - Implementing or checking commission vs NoRemunerationIndicator logic
+   - Mapping expected results and reject codes (009, 051, 095, 201, 202, 203, 156/157, 4026, 4040)
+   - Following the testing matrix (Comission_TC_01 through Comission_TC_12) and validation order in the spec
+
+3. **When the user asks about commission, NoRemunerationIndicator, or TRACE reporting**: Consider the spec as the source of truth and, if needed, open `docs/comission.md` for exact constraints and test cases.

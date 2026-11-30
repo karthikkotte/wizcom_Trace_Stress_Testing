@@ -1,0 +1,506 @@
+{
+  "testcase_id": "Nemo_Reg_Rej_009",
+  "description": "NEW → ACK (T, valid price); update TRACE_DETAILS NEW Price=555; Cancel-1 → Reject (R, pr_imnt_trd_trcy=555); update TRACE_DETAILS NEW Price=100; Cancel-2 → Cancel ACK (C); OrderCapacity-P ; CPID=C ; product_indicator=MBS-POOL ; subprod_type=MBS ; market_type=S1",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "ollama": {
+    "model": "deepseek-r1:14b",
+    "base_url": "http://192.168.1.43:11434",
+    "timeout": 300,
+    "quickfixj_spec_path": "md_Files_LLM/Tag60_TransactTime.md",
+    "quickfixj_developer_spec_path": "md_Files_LLM/Tag60_TransactTime.md"
+  },
+  "analysis_log_dir": "logs/CA",
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "print": "\n\nStep 1: Cleaning existing data..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades WHERE stars_trade_id='Nemo_Reg_Rej_009'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='Nemo_Reg_Rej_009'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Insert NEW Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 2: Inserting NEW trade..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'Nemo_Reg_Rej_009','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMB','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Trigger NEW Processing (valid price → ACK)",
+      "actions": [
+        {
+          "print": "\n\nStep 3: Triggering NEW with valid price (ACK path)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=null, id_sts_trd='NEW',id_typ_trd_stars='B', id_cpty_mpid='C', id_jpm_mpid='JPMB', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='',  buyer_commission=9.99, seller_commission=9.99,pr_imnt_trd_trcy=100 WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Python Verification (Excel K173) NEW",
+      "actions": [
+        {
+          "print": "\n\nExcel K173 Python Verification - DB -- To Be Done (NEW):\ntrace_trades id_sts_trd=NEW id_ver_fo=1 trace_status=TEACK\nTRACE_DETAILS TradeStatus=T TradeType=N MessageType=N TranID=1"
+        },
+        {
+          "type": "sleep",
+          "seconds": 30
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=1 AND id_sts_trd='NEW'"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "NEW"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "TEACK"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, TradeType, MessageType FROM TRACE_DETAILS WHERE StarsReferenceID='Nemo_Reg_Rej_009' AND TranID=1"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "T"
+        },
+        {
+          "type": "assert",
+          "column": "TradeType",
+          "expected": "N"
+        },
+        {
+          "type": "assert",
+          "column": "MessageType",
+          "expected": "N"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Update NEW TRACE_DETAILS Price=555 (for Cancel Reject)",
+      "actions": [
+        {
+          "print": "\n\nStep 7: Updating NEW TRACE_DETAILS Price=555 after ACK (so Cancel Rejects)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS SET Price=555 WHERE StarsReferenceID='Nemo_Reg_Rej_009' and tranID=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Insert Cancel-1 Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 8: Inserting Cancel-1 trade (expect Reject)..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'Nemo_Reg_Rej_009','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMB','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 1
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Trigger Cancel-1 (pr_imnt_trd_trcy=555 → Reject)",
+      "actions": [
+        {
+          "print": "\n\nStep 9: Triggering Cancel-1 with memory-reject price 555 → Reject..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET id_ver_fo=2, trace_status=null, id_sts_trd='CANC', id_cpty_mpid='C', id_jpm_mpid='JPMB', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', id_typ_trd_stars='S', buyer_commission=9.99, seller_commission=9.99,pr_imnt_trd_trcy=555 WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=1 AND trace_status='DNR'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 12
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Python Verification (Excel K174) CANC",
+      "actions": [
+        {
+          "print": "\n\nExcel K174 Python Verification - DB -- To Be Done (CANC):\ntrace_trades id_sts_trd=CANC id_ver_fo=2 trace_status=RT\nTRACE_DETAILS TradeStatus=R TradeType=X MessageType=X TranID=2"
+        },
+        {
+          "type": "sleep",
+          "seconds": 15
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=2 AND id_sts_trd='CANC'"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "CANC"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "2"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "RT"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, TradeType, MessageType FROM TRACE_DETAILS WHERE StarsReferenceID='Nemo_Reg_Rej_009' AND TranID=2"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "R"
+        },
+        {
+          "type": "assert",
+          "column": "TradeType",
+          "expected": "X"
+        },
+        {
+          "type": "assert",
+          "column": "MessageType",
+          "expected": "X"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "9",
+      "title": "Update NEW TRACE_DETAILS Price=100 (for Cancel-2 ACK)",
+      "actions": [
+        {
+          "print": "\n\nStep 12: Updating NEW TRACE_DETAILS Price=100 before Cancel-2 (so Cancel ACKs)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE TRACE_DETAILS SET Price=100 WHERE StarsReferenceID='Nemo_Reg_Rej_009' and tranID=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "10",
+      "title": "Insert Cancel-2 Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 13: Inserting Cancel-2 trade (expect Cancel ACK)..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'Nemo_Reg_Rej_009','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMB','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 1
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Trigger Cancel-2 Processing",
+      "actions": [
+        {
+          "print": "\n\nStep 14: Triggering Cancel-2 after Cancel-1 Reject (valid price → Cancel ACK)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET id_ver_fo=3, trace_status=null, id_sts_trd='CANC', id_cpty_mpid='C', id_jpm_mpid='JPMB', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', id_typ_trd_stars='S', buyer_commission=9.99, seller_commission=9.99,pr_imnt_trd_trcy=100 WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=1 AND trace_status='DNR'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 12
+        }
+      ]
+    },
+    {
+      "step_id": "12",
+      "title": "Python Verification (Excel K175) CANC",
+      "actions": [
+        {
+          "print": "\n\nExcel K175 Python Verification - DB -- To Be Done (CANC):\ntrace_trades id_sts_trd=CANC id_ver_fo=3 trace_status=CANCACK\nTRACE_DETAILS TradeStatus=C TradeType=X MessageType=X TranID=3"
+        },
+        {
+          "type": "sleep",
+          "seconds": 15
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=3 AND id_sts_trd='CANC'"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "CANC"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "3"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "CANCACK"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, TradeType, MessageType FROM TRACE_DETAILS WHERE StarsReferenceID='Nemo_Reg_Rej_009' AND TranID=3"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "C"
+        },
+        {
+          "type": "assert",
+          "column": "TradeType",
+          "expected": "X"
+        },
+        {
+          "type": "assert",
+          "column": "MessageType",
+          "expected": "X"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "13",
+      "title": "Python Verification (Excel K176) Final Verification",
+      "actions": [
+        {
+          "print": "\n\nExcel K176 Python Verification - DB -- To Be Done (Final Verification):\ntrace_trades id_sts_trd=NEW id_ver_fo=1 trace_status=TEACK\nTRACE_DETAILS TradeStatus=T TradeType=n MessageType=N TranID=1\ntrace_trades id_sts_trd=CANC id_ver_fo=2 trace_status=RT\nTRACE_DETAILS TradeStatus=R TradeType=X MessageType=X TranID=2\ntrace_trades id_sts_trd=CANC id_ver_fo=3 trace_status=CANCACK\nTRACE_DETAILS TradeStatus=C TradeType=x MessageType=X TranID=3"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=1 AND id_sts_trd='NEW'"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "NEW"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "TEACK"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, TradeType, MessageType FROM TRACE_DETAILS WHERE StarsReferenceID='Nemo_Reg_Rej_009' AND TranID=1"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "T"
+        },
+        {
+          "type": "assert",
+          "column": "TradeType",
+          "expected": "n"
+        },
+        {
+          "type": "assert",
+          "column": "MessageType",
+          "expected": "N"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=2 AND id_sts_trd='CANC'"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "CANC"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "2"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "RT"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, TradeType, MessageType FROM TRACE_DETAILS WHERE StarsReferenceID='Nemo_Reg_Rej_009' AND TranID=2"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "R"
+        },
+        {
+          "type": "assert",
+          "column": "TradeType",
+          "expected": "X"
+        },
+        {
+          "type": "assert",
+          "column": "MessageType",
+          "expected": "X"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades WHERE stars_trade_id='Nemo_Reg_Rej_009' AND id_ver_fo=3 AND id_sts_trd='CANC'"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "CANC"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "3"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "CANCACK"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, TradeType, MessageType FROM TRACE_DETAILS WHERE StarsReferenceID='Nemo_Reg_Rej_009' AND TranID=3"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "C"
+        },
+        {
+          "type": "assert",
+          "column": "TradeType",
+          "expected": "x"
+        },
+        {
+          "type": "assert",
+          "column": "MessageType",
+          "expected": "X"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    }
+  ]
+}

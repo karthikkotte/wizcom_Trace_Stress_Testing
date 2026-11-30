@@ -1,0 +1,12 @@
+---
+description: When the user says input, use the repo-root input folder, not master_inbox
+alwaysApply: true
+---
+
+# Input folder
+
+When the user says **input**, use this folder only:
+
+`D:\Wizcom\pythonPrograms\trace_StressTesting\input`
+
+Copy or place files directly in that folder. Do not use `input/master_inbox` or `input/processed` unless the user names those paths.

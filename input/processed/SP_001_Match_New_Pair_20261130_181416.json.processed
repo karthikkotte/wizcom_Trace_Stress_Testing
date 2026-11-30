@@ -1,0 +1,285 @@
+{
+  "testcase_id": "SP_001_Match_New_Pair",
+  "description": "Match Logic One_to_One: JPMB then JPMS → Secondary SPMA. Identify via TRACE_DETAILS FixTradeReportID/ControlDate/ControlNumber; grep SPMA in logs; final PASS = FINRA_TRACE_MATCH_AUDIT dashboard ControlDate/ControlNumber match TRACE_DETAILS for both legs. Ollama skill auditor last. Requires Secondary FINRA simulator.",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "ollama": {
+    "model": "qwen2.5:14b",
+    "base_url": "http://127.0.0.1:11434",
+    "timeout": 300,
+    "analysis_mode": "match_logic",
+    "ollama_only": true,
+    "quickfixj_spec_path": ".cursor/skills/match-logic/SKILL.md",
+    "quickfixj_developer_spec_path": ".cursor/skills/match-logic/reference.md"
+  },
+  "analysis_log_dir": "logs/SP/SP_001_Match_New_Pair",
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Cleanup both match legs",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 1: Cleanup SP_001_Match_New_New_JPMB + SP_001_Match_New_New_JPMS..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades WHERE stars_trade_id IN ('SP_001_Match_New_New_JPMB','SP_001_Match_New_New_JPMS')"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID IN ('SP_001_Match_New_New_JPMB','SP_001_Match_New_New_JPMS')"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "INSERT JPMB leg (SP_001_Match_New_New_JPMB)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 2: INSERT JPMB from SP_001_Match_New_New_JPMB.json..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'SP_001_Match_New_New_JPMB','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "INSERT JPMS leg (SP_001_Match_New_New_JPMS)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 3: INSERT JPMS from SP_001_Match_New_New_JPMS.json..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (1,1,'C',1,'SP_001_Match_New_New_JPMS','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','MBS-POOL','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','MBS',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Trigger JPMB NEW",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 4: Trigger JPMB NEW (same UPDATE as SP_001_Match_New_New_JPMB.json)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=null, id_sts_trd='NEW',id_typ_trd_stars='B', id_cpty_mpid='JPMS', id_jpm_mpid='JPMB', id_scty_jpm='44891RAD2', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', security_symbol=null, buyer_commission=9.99, seller_commission=9.99 WHERE stars_trade_id='SP_001_Match_New_New_JPMB' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Validate JPMB TEACK + TradeStatus T + Fix keys",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades WHERE stars_trade_id='SP_001_Match_New_New_JPMB' AND id_ver_fo=1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "TEACK"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, FixTradeReportID, ControlDate, ControlNumber FROM TRACE_DETAILS WHERE StarsReferenceID='SP_001_Match_New_New_JPMB'"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "T"
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Trigger JPMS NEW (should match)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 6: Trigger JPMS NEW (same UPDATE as SP_001_Match_New_New_JPMS.json)..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades SET trace_status=null, id_sts_trd='NEW',id_typ_trd_stars='S', id_cpty_mpid='JPMB', id_jpm_mpid='JPMS', id_scty_jpm='44891RAD2', product_indicator='MBS-POOL', subprod_type='MBS', market_type='S1', id_cpcty_trd='P', ind_no_remuneration='', security_symbol=null, buyer_commission=9.99, seller_commission=9.99 WHERE stars_trade_id='SP_001_Match_New_New_JPMS' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Validate JPMS TEACK + TradeStatus T + Fix keys",
+      "actions": [
+        {
+          "type": "select",
+          "statement": "SELECT trace_status FROM trace_trades WHERE stars_trade_id='SP_001_Match_New_New_JPMS' AND id_ver_fo=1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "TEACK"
+        },
+        {
+          "type": "select",
+          "statement": "SELECT TradeStatus, FixTradeReportID, ControlDate, ControlNumber FROM TRACE_DETAILS WHERE StarsReferenceID='SP_001_Match_New_New_JPMS'"
+        },
+        {
+          "type": "assert",
+          "column": "TradeStatus",
+          "expected": "T"
+        },
+        {
+          "type": "sleep",
+          "seconds": 60
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "SPMA sample by JPMB ControlDate + ControlNumber",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 8: SPMA for JPMB — grep by DB ControlNumber + ControlDate (22011) from Step 5..."
+        },
+        {
+          "type": "linux",
+          "query_step_id": "5",
+          "command": "tail -n 50000 /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log | grep -E '1011=SPMA' | grep '573=0' | grep -F '{ControlNumber}' | grep -F '{ControlDate}' | tail -n 8",
+          "timeout": 60
+        }
+      ]
+    },
+    {
+      "step_id": "9",
+      "title": "Assert SPMA by ControlNumber/ControlDate (both legs) + 22028",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 9a: Count SPMA Matched for JPMB ControlNumber+ControlDate (query_step_id=5)..."
+        },
+        {
+          "type": "linux",
+          "query_step_id": "5",
+          "command": "tail -n 50000 /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log | grep -E '1011=SPMA' | grep '573=0' | grep -F '{ControlNumber}' | grep -F '{ControlDate}' | grep -c '22028=' || true",
+          "timeout": 60
+        },
+        {
+          "type": "assert_linux_output",
+          "operator": ">=",
+          "expected": 1,
+          "message": "JPMB: expected SPMA 573=0 with this trade ControlNumber+ControlDate and 22028=. Check TRACE_DETAILS FixTradeReportID/ControlDate/ControlNumber vs gateway log."
+        },
+        {
+          "type": "print",
+          "message": "\n\nStep 9b: Count SPMA Matched for JPMS ControlNumber+ControlDate (query_step_id=7)..."
+        },
+        {
+          "type": "linux",
+          "query_step_id": "7",
+          "command": "tail -n 50000 /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/logs/trace-service.log | grep -E '1011=SPMA' | grep '573=0' | grep -F '{ControlNumber}' | grep -F '{ControlDate}' | grep -c '22028=' || true",
+          "timeout": 60
+        },
+        {
+          "type": "assert_linux_output",
+          "operator": ">=",
+          "expected": 1,
+          "message": "JPMS: expected SPMA 573=0 with this trade ControlNumber+ControlDate and 22028=. Check TRACE_DETAILS FixTradeReportID/ControlDate/ControlNumber vs gateway log."
+        }
+      ]
+    },
+    {
+      "step_id": "10",
+      "title": "PYTHON VERIFICATION — MATCH_AUDIT dashboard ControlDate/ControlNumber == TRACE_DETAILS (both legs)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 10: Python verification — fetch ControlDate/ControlNumber from FINRA_TRACE_MATCH_AUDIT dashboard for each leg; must match TRACE_DETAILS (Steps 5/7) for same trade..."
+        },
+        {
+          "type": "verify_finra_match_audit",
+          "table": "dbo.FINRA_TRACE_MATCH_AUDIT",
+          "min_rows": 1,
+          "fail_on_error": true,
+          "legs": [
+            {
+              "label": "JPMB",
+              "query_step_id": "5"
+            },
+            {
+              "label": "JPMS",
+              "query_step_id": "7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Ollama match-logic skill auditor — verify trade matched (qwen2.5:14b)",
+      "actions": [
+        {
+          "type": "print",
+          "message": "\n\nStep 11: Qwen verifies MATCHED per Match Logic skill (economics, SPMA/573/22028, MATCH_AUDIT) — see logger checklist..."
+        },
+        {
+          "type": "llm_gateway_log_summary",
+          "model": "qwen2.5:14b",
+          "ollama_base_url": "http://127.0.0.1:11434",
+          "timeout": 300,
+          "fail_on_error": false,
+          "ollama_only": true,
+          "analysis_mode": "match_logic",
+          "require_match_audit_passed": true,
+          "tail_lines": 100000,
+          "include_rotated_logs": false,
+          "quickfixj_spec_path": ".cursor/skills/match-logic/SKILL.md",
+          "quickfixj_developer_spec_path": ".cursor/skills/match-logic/reference.md"
+        }
+      ]
+    }
+  ]
+}

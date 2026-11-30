@@ -1,0 +1,274 @@
+{
+  "testcase_id": "GA-0122",
+  "description": "RATES StoredProc case from Excel ; GETALL_FIRM_OFC_PERM ; firm=8/ofc=2/status=RT ; tm_Execution insert/trigger style ; no trace_trd_id updates",
+  "database_credentials": {
+    "database_name": "trace_fix",
+    "connection_url": "jdbc:sqlserver://192.168.1.14:1433;databaseName=trace_fix;integratedSecurity=false;encrypt=false;trustServerCertificate=false",
+    "driver_name": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "username": "sa",
+    "password": "System@123"
+  },
+  "linux_credentials": {
+    "host": "192.168.1.14",
+    "port": 22,
+    "username": "wizcom",
+    "password": "mytrace2025"
+  },
+  "steps": [
+    {
+      "step_id": "1",
+      "title": "Start trace_gateway (SSH 192.168.1.14:22)",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/trace_gateway_NativeFix/start.sh"
+        },
+        {
+          "print": "# sleep 20"
+        }
+      ]
+    },
+    {
+      "step_id": "2",
+      "title": "Start Secondary Simulator (SSH 192.168.1.14:22)",
+      "actions": [
+        {
+          "print": "# sh /home/wizcom/apps/jpm/Trace/trace_UAT/latest/for_14/Test/simulator/finra_Simulator/start_secondary.sh"
+        },
+        {
+          "print": "# sleep 20"
+        }
+      ]
+    },
+    {
+      "step_id": "3",
+      "title": "Cleanup Existing Trades",
+      "actions": [
+        {
+          "print": "\n\nStep 3: Cleaning existing data..."
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM trace_trades_athena WHERE stars_trade_id='GA-0122'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sql",
+          "statement": "DELETE FROM TRACE_DETAILS WHERE StarsReferenceID='GA-0122'"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "step_id": "4",
+      "title": "Insert NEW Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 4: Inserting NEW trade..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (8,2,'C',1,'GA-0122','NEW',1,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST-BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0,0);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 10
+        }
+      ]
+    },
+    {
+      "step_id": "5",
+      "title": "Trigger NEW Processing",
+      "actions": [
+        {
+          "print": "\n\nStep 5: Triggering NEW..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null, id_sts_trd='NEW',dt_entr_trd='2026-04-15 00:00:00.0000000', tm_execution='14:30:45.1234567', id_jpm_mpid='JPMS', product_indicator='UST-BOND', subprod_type='NOTE', is_ecn='Y', process_code='RT', pr_imnt_trd_trcy=100 WHERE stars_trade_id='GA-0122' AND id_ver_fo=1"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "6",
+      "title": "Validate NEW \u2192 TEACK",
+      "actions": [
+        {
+          "print": "\n\nStep 6: Validating NEW \u2192 TEACK..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades_athena WHERE stars_trade_id='GA-0122' AND id_ver_fo=1"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "NEW"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "1"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "TEACK"
+        }
+      ]
+    },
+    {
+      "step_id": "7",
+      "title": "Insert CORR Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 7: Inserting CORR trade..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (8,2,'C',1,'GA-0122','CORR',2,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST-BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "step_id": "8",
+      "title": "Trigger CORR Processing",
+      "actions": [
+        {
+          "print": "\n\nStep 8: Triggering CORR..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=2000, id_sts_trd='CORR',dt_entr_trd='2026-04-15 00:00:00.0000000',tm_execution='14:30:45.1234567', id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=0.00, seller_commission=0.00, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='UST-BOND', subprod_type='NOTE', ind_no_remuneration='N', market_type='P', is_ecn='Y', process_code='RT', pr_imnt_trd_trcy=100 WHERE stars_trade_id='GA-0122' AND id_ver_fo=2"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "9",
+      "title": "Validate CORR \u2192 WASACK",
+      "actions": [
+        {
+          "print": "\n\nStep 9: Validating CORR \u2192 WASACK..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades_athena WHERE stars_trade_id='GA-0122' AND id_ver_fo=2"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "CORR"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "2"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "WASACK"
+        }
+      ]
+    },
+    {
+      "step_id": "10",
+      "title": "Insert CANC Trade",
+      "actions": [
+        {
+          "print": "\n\nStep 10: Inserting CANC trade..."
+        },
+        {
+          "type": "sql",
+          "statement": "INSERT INTO trace_trades_athena (id_firm,id_ofc,id_ctrl_tran_stars,id_tran_stars,stars_trade_id,id_sts_trd,id_ver_fo,trace_status,adapter_comments,id_brkr_jpmsi,id_acc_cpty,id_scty_jpm,id_cpty_mpid,id_jpm_mpid,id_ind_td_ms_sl_il,id_sts_cp_trd,pr_imnt_trd_trcy,pr_imnt_trd_ent,ct_unt_scty_trd,am_cfv,id_prtf_stars,id_oper_aprv_trd,id_typ_trd_stars,id_trade_rel,rt_int_ctrt,id_typ_imnt_trd,id_oper_upd,tx_mnem_trdr,tx_desc_trd_it_sh,id_agency,product_indicator,reportable,id_cpcty_trd,rt_factor,id_spec_trade,memo,price_override,trace_error_codes,late_ind,id_ver_trace,id_process,id_feed,trace_trd_id,special_price_ind,special_price_memo,counterparty_name,is_ecn,subprod_type,trade_activity_code,trade_resp_code,trade_cancel_type,trade_amend_type,trade_comments,market_type,yield_to_worst,muni_ref,spl_proc_flag,ind_no_remuneration,ats_execution_mpid,price_type,when_issued_indicator,ext_trd_id,branch_seq_code,trader_desk,trade_source,security_symbol,fix_rp_executing_firm,fix_rp_entering_firm,fix_rp_giveup_firm,fix_rp_clearing_firm_number,fix_cp_executing_firm,fix_cp_entering_firm,fix_cp_giveup_firm,fix_cp_clearing_firm_number,process_code,id_isin,trader_region,sales_region,ust_primary_hedge,hold_trade,athena_trd_id,tm_execution,fnra_ctrl_num,dt_entr_tran,dt_entr_trd,dt_chng_oper,dt_creation,dt_eff_factor,trade_execution_datetime,dt_ctrl_trace,dt_preparation,dt_sett_ctrt,trade_activity_date,buyer_commission,seller_commission) VALUES (8,2,'C',1,'GA-0122','CANC',3,'DNR',NULL,'brokerte','946671','826802KL6','BCAP','JPMS','R','WIZU',100,'00',100000.0,17250.0,'portf','Testing','S','N',0.956,99,'web_ope','CABM1002','CABM','P','UST-BOND','Y','P',1.0,'W','UBS','N',NULL,NULL,0,281,'STARS',NULL,NULL,NULL,'cpname','Y','NOTE',4568,'Groputest','testingca','testingca',NULL,NULL,0.0,NULL,NULL,NULL,'BCAP','B',NULL,NULL,'T','tradedesk','tradesource','SYMBOL',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,'00:48:05.523523',NULL,'2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-15 00:00:00.0000000','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674','2026-01-16 00:31:19.674',0.00,0.00);"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "step_id": "11",
+      "title": "Trigger CANC Processing",
+      "actions": [
+        {
+          "print": "\n\nStep 11: Triggering CANC..."
+        },
+        {
+          "type": "sql",
+          "statement": "UPDATE trace_trades_athena SET trace_status=null,ct_unt_scty_trd=3000, id_sts_trd='CANC',dt_entr_trd='2026-04-15 00:00:00.0000000',tm_execution='14:30:45.1234567', id_cpcty_trd='A', id_typ_trd_stars='B', buyer_commission=0.00, seller_commission=0.00, id_cpty_mpid='C', id_jpm_mpid='JPMS', product_indicator='UST-BOND', subprod_type='NOTE', ind_no_remuneration='N', market_type='P', is_ecn='Y', process_code='RT', pr_imnt_trd_trcy=100 WHERE stars_trade_id='GA-0122' AND id_ver_fo=3"
+        },
+        {
+          "type": "commit"
+        },
+        {
+          "type": "sleep",
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "step_id": "12",
+      "title": "Validate CANC \u2192 CANCACK",
+      "actions": [
+        {
+          "print": "\n\nStep 12: Validating CANC \u2192 CANCACK..."
+        },
+        {
+          "type": "select",
+          "statement": "SELECT id_sts_trd, id_ver_fo, trace_status FROM trace_trades_athena WHERE stars_trade_id='GA-0122' AND id_ver_fo=3"
+        },
+        {
+          "type": "assert",
+          "column": "id_sts_trd",
+          "expected": "CANC"
+        },
+        {
+          "type": "assert",
+          "column": "id_ver_fo",
+          "expected": "3"
+        },
+        {
+          "type": "assert",
+          "column": "trace_status",
+          "expected": "CANCACK"
+        }
+      ]
+    }
+  ]
+}

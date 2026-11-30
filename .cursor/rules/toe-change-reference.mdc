@@ -1,0 +1,35 @@
+---
+description: TOE Change JSON reference folder for SP/CA/TS Tag-60 / time-of-execution cases
+alwaysApply: true
+---
+
+# TOE Change reference
+
+Until the user points elsewhere, treat this folder as the **reference pattern** for TOE / Tag 60 / time-of-execution JSON work:
+
+`json/WithOUT_Start_Stop_Scripts/Business_Fields/TOE_Change/SP_CA_TS/`
+
+## What’s there (20 JSONs)
+
+- `DT-01` … `DT-08.1.0` — WithOUT start/stop (no gateway start/stop in the case)
+- Table: `trace_trades` (Nemo / SP style)
+- Typical flow (~15 steps): Cleanup → NEW → Trigger → validates → CORR / Reversal / CANC with Tag 60 checks
+- Variants cover millis / secs / min / hours / prev-day / future-date style TOE inputs
+
+## Field mapping (Athena / TRACE)
+
+| Concept | Column / JSON |
+|---|---|
+| **Trade Date** | `dt_entr_trd` |
+| **TOE time** | `tm_execution` |
+| Tag 60 verify `trade_date` | date part of **`dt_entr_trd`** (e.g. `TODAY` / `TOMORROW` / `YESTERDAY`) |
+| Tag 60 verify `tm_execution` | **`tm_execution`** (e.g. `01:00:00`, `NOW`, `NOW+400MS`) |
+
+When the user says change **Trade Date**, update **`dt_entr_trd`** (not every datetime column). Keep `dt_entr_tran` as the entry/tran date unless they ask otherwise.
+
+## When building or editing related cases
+
+- Match structure, step titles, and assert style from these files first
+- Prefer `WithOUT_Start_Stop_Scripts` unless the user asks for gateway start/stop
+- Keep `stars_trade_id` / `testcase_id` unique per file
+- Do not invent a new layout while this reference is active

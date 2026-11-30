@@ -73,7 +73,8 @@ _JAVAX_EXCEPTION_RE = re.compile(
     re.IGNORECASE,
 )
 
-DEEPSEEK_SUMMARY_HEADING = "DeepSeek Summery"
+# Historical filename still uses *DeepSeek*; heading is model-agnostic (qwen, deepseek, etc.).
+DEEPSEEK_SUMMARY_HEADING = "Ollama Summery"
 PYTHON_ANALYSIS_HEADING = "Python Analysis"
 
 _FIX_SESSION_LOG_FILTER_RE = re.compile(
@@ -101,7 +102,8 @@ _MAX_WIRE_SEQUENCE_REPORT_CHARS = 40_000
 _MAX_FIX_FILES = 32
 _MAX_LOG_DIR_FILES = 48
 _MAX_FIX_FILE_TAIL_LINES = 12_000
-_MAX_FIX_PARALLEL_WORKERS = 10
+# Keep SSH fan-out low — remote sshd drops banners when many parallel connects hit at once.
+_MAX_FIX_PARALLEL_WORKERS = 3
 
 # trace-gateway: PRIMARY-[JPMS|CA] --> Sending LOGON message
 _FIX_ARROW_MSG_RE = re.compile(
@@ -241,11 +243,12 @@ def find_forbidden_log_hits(
                     {
                         "line_no": line_no,
                         "keyword": kw,
-                        "excerpt": line.strip()[:300],
+                        "excerpt": line.strip()[:500],
                     }
                 )
                 break
-        if len(hits) >= max_report:
+        # max_report <= 0 means collect all hits (force full exception dump to logs).
+        if max_report > 0 and len(hits) >= max_report:
             break
     return hits
 
@@ -420,6 +423,11 @@ def _sort_log_paths(paths: List[str]) -> List[str]:
     return sorted(paths, key=sort_key)
 
 
+def _is_rotated_log_path(path: str) -> bool:
+    """Dated/rotated gateway/service logs (not current trace-gateway.log / fix engine)."""
+    return _categorize_log_path(path) == "logs_rotated"
+
+
 def list_remote_logs_directory(
     run_linux_command: RunLinuxCommand,
     linux_credentials: Dict[str, Any],
@@ -427,13 +435,24 @@ def list_remote_logs_directory(
     *,
     max_files: int = _MAX_LOG_DIR_FILES,
     timeout: int = 90,
+    include_rotated: bool = False,
 ) -> List[str]:
     """
-    Discover all log files under trace_gateway/logs (includes fix/logs and fix/sessioninfo).
+    Discover log files under trace_gateway/logs (includes fix/logs and fix/sessioninfo).
+
+    Rotated ``trace-gateway.log.*`` / ``trace-service.log.*`` are excluded by default —
+    pulling dozens of them in parallel saturates sshd and floods the console.
     """
     quoted = shlex.quote(logs_root.rstrip("/"))
+    # Skip empty/huge files; optionally skip rotated dated logs at find-time.
+    rotate_prune = ""
+    if not include_rotated:
+        rotate_prune = (
+            r" ! -name 'trace-gateway.log.*' ! -name 'trace-service.log.*' "
+            r" ! -name 'trace-gateway.log_*' ! -name 'trace-service.log_*' "
+        )
     command = (
-        f"find {quoted} -type f ! -empty -size -20M 2>/dev/null | sort -u | "
+        f"find {quoted} -type f ! -empty -size -20M{rotate_prune} 2>/dev/null | sort -u | "
         f"head -n {int(max_files)}"
     )
     stdout, stderr, exit_code = run_linux_command(
@@ -442,6 +461,8 @@ def list_remote_logs_directory(
     if exit_code != 0 and not stdout.strip():
         return []
     files = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
+    if not include_rotated:
+        files = [p for p in files if not _is_rotated_log_path(p)]
     return _sort_log_paths(files[:max_files])
 
 
@@ -453,6 +474,8 @@ def resolve_all_log_paths_for_analysis(
 ) -> List[str]:
     """
     Paths for Python/LLM analysis: full logs/ tree when enabled, else explicit log_files only.
+
+    Rotated logs are off unless ``include_rotated_logs`` is true.
     """
     explicit = resolve_llm_log_files(action)
     include_all = action.get(
@@ -462,6 +485,13 @@ def resolve_all_log_paths_for_analysis(
     if not include_all:
         return explicit
 
+    include_rotated = bool(
+        action.get(
+            "include_rotated_logs",
+            action.get("scan_rotated_logs", False),
+        )
+    )
+
     if run_linux_command and linux_credentials:
         root = resolve_logs_root(action)
         discovered = list_remote_logs_directory(
@@ -470,6 +500,7 @@ def resolve_all_log_paths_for_analysis(
             root,
             max_files=int(action.get("max_log_dir_files", _MAX_LOG_DIR_FILES)),
             timeout=int(action.get("discover_timeout", 90)),
+            include_rotated=include_rotated,
         )
         seen: set[str] = set()
         merged: List[str] = []
@@ -477,8 +508,12 @@ def resolve_all_log_paths_for_analysis(
             if path not in seen:
                 seen.add(path)
                 merged.append(path)
+        if not include_rotated:
+            merged = [p for p in merged if not _is_rotated_log_path(p)]
         return merged
 
+    if not include_rotated:
+        return [p for p in explicit if not _is_rotated_log_path(p)]
     return explicit
 
 
@@ -1375,8 +1410,9 @@ def resolve_analysis_log_paths(
     action: Optional[Dict[str, Any]] = None,
     run_state: Optional[Dict[str, Any]] = None,
     ollama_config: Optional[Dict[str, Any]] = None,
+    model: str = "",
 ) -> Optional["StressAnalysisLogPaths"]:
-    """Dedicated python/deepseek log paths (logs/CA Gem, logs/SP Nemo, logs/TS Rates)."""
+    """Dedicated python + ollama log paths (one file each; model name in ollama filename)."""
     if not HAS_STRESS_ANALYSIS_LOGS:
         return None
     action = action or {}
@@ -1384,16 +1420,18 @@ def resolve_analysis_log_paths(
     _ollama = ollama_config or {}
     if action.get("write_dedicated_analysis_logs") is False:
         return None
+    # Prefer the per-testcase folder (never scatter into logs/llm_analysis or logs/SP root).
     log_dir = (
-        action.get("analysis_log_dir")
+        rs.get("case_log_dir")
+        or action.get("analysis_log_dir")
         or rs.get("analysis_log_dir")
         or _ollama.get("analysis_log_dir")
     )
     if not log_dir:
         return None
     stem = (
-        action.get("analysis_log_stem")
-        or rs.get("analysis_log_stem")
+        rs.get("analysis_log_stem")
+        or action.get("analysis_log_stem")
         or testcase_id
     )
     security_type = (
@@ -1402,16 +1440,27 @@ def resolve_analysis_log_paths(
         or _ollama.get("security_type")
         or ""
     )
-    paths = resolve_stress_analysis_log_paths(log_dir, str(stem), str(security_type))
+    model_name = (
+        model
+        or action.get("model")
+        or rs.get("ollama_model")
+        or _ollama.get("model")
+        or ""
+    )
+    paths = resolve_stress_analysis_log_paths(
+        log_dir, str(stem), str(security_type), model=str(model_name)
+    )
     if run_state is not None:
         run_state["analysis_log_paths"] = {
             "suite_python": str(paths.suite_python),
-            "suite_deepseek": str(paths.suite_deepseek),
-            "short_python": str(paths.short_python),
-            "short_deepseek": str(paths.short_deepseek),
+            "suite_ollama": str(paths.suite_ollama),
+            "suite_deepseek": str(paths.suite_ollama),  # legacy key
             "suite_main": str(paths.suite_main),
             "suite_console": str(paths.suite_console),
+            "model": str(model_name),
         }
+        if model_name:
+            run_state["ollama_model"] = str(model_name)
     return paths
 
 
@@ -1774,6 +1823,79 @@ def _python_verify_summary_text(
     return "\n".join(lines)
 
 
+def _write_gateway_exception_details_log(
+    per_file_hits: Dict[str, List[Dict[str, Any]]],
+    *,
+    run_state: Optional[Dict[str, Any]],
+    testcase_id: str,
+    step_id: str,
+    log_prefix: str,
+    logger: logging.Logger,
+    sanitize_for_logging: SanitizeFn,
+) -> Optional[str]:
+    """Force all exception/forbidden hits into a dedicated case log file."""
+    log_dir = None
+    if run_state:
+        log_dir = (
+            run_state.get("case_log_dir")
+            or run_state.get("analysis_log_dir")
+        )
+    if not log_dir:
+        return None
+    stem = str(
+        (run_state or {}).get("analysis_log_stem")
+        or testcase_id
+        or "testcase"
+    ).strip() or "testcase"
+    safe = re.sub(r"[^\w.\-]+", "_", stem).strip("._") or "testcase"
+    out_path = Path(str(log_dir)) / f"trace-StressTesting-exceptions_{safe}.log"
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        lines: List[str] = [
+            f"Gateway / service exception details (step {step_id})",
+            f"testcase_id={testcase_id}",
+            f"generated={time.strftime('%Y-%m-%d %H:%M:%S')}",
+            "",
+        ]
+        total = 0
+        for path, hits in per_file_hits.items():
+            lines.append("=" * 72)
+            lines.append(f"file={path}")
+            lines.append(f"hits={len(hits)}")
+            lines.append("-" * 72)
+            if not hits:
+                lines.append("(none)")
+            else:
+                for h in hits:
+                    total += 1
+                    lines.append(
+                        f"line={h.get('line_no')} keyword={h.get('keyword')} | "
+                        f"{h.get('excerpt')}"
+                    )
+            lines.append("")
+        lines.append("=" * 72)
+        lines.append(f"TOTAL_HITS={total}")
+        out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        msg = (
+            f"{log_prefix} Step {step_id}: exception details written -> {out_path} "
+            f"(TOTAL_HITS={total})"
+        )
+        print(msg)
+        logger.info(sanitize_for_logging(msg))
+        if run_state is not None:
+            run_state["exceptions_log_file"] = str(out_path)
+            run_state["exceptions_hit_count"] = total
+        return str(out_path)
+    except Exception as exc:
+        warn = (
+            f"{log_prefix} Step {step_id}: could not write exceptions log "
+            f"({exc})"
+        )
+        print(warn)
+        logger.warning(sanitize_for_logging(warn))
+        return None
+
+
 def execute_verify_gateway_logs_clean(
     action: Dict[str, Any],
     *,
@@ -1784,8 +1906,13 @@ def execute_verify_gateway_logs_clean(
     sanitize_for_logging: SanitizeFn,
     run_linux_command: RunLinuxCommand,
     run_state: Optional[Dict[str, Any]] = None,
+    testcase_id: str = "",
 ) -> None:
-    """Ensure gateway + service logs contain no exception/java.lang/email-error keywords."""
+    """Scan gateway + service logs for exception/java.lang/email-error keywords.
+
+    By default ``fail_on_hit`` aborts. When ``fail_on_hit`` is false, hits are
+    forced into the case exceptions log and the JSON continues.
+    """
     if not linux_credentials:
         error_msg = (
             f"{log_prefix} Step {step_id}: verify_gateway_logs_clean "
@@ -1805,6 +1932,8 @@ def execute_verify_gateway_logs_clean(
     timeout_sec = int(action.get("timeout", 120))
     fail_on_hit = bool(action.get("fail_on_hit", action.get("fail_on_missing", True)))
     forbidden_keywords = action.get("forbidden_keywords") or action.get("prohibited_keywords")
+    # 0 / negative => collect every hit for the exceptions log.
+    max_report = int(action.get("max_report", 0 if not fail_on_hit else 25))
 
     per_file_hits: Dict[str, List[Dict[str, Any]]] = {}
     per_file_text: Dict[str, str] = {}
@@ -1831,7 +1960,7 @@ def execute_verify_gateway_logs_clean(
             text,
             forbidden_keywords=forbidden_keywords,
             ignore_line_patterns=action.get("ignore_line_patterns"),
-            max_report=int(action.get("max_report", 25)),
+            max_report=max_report,
         )
         per_file_hits[str(log_file)] = hits
 
@@ -1849,12 +1978,39 @@ def execute_verify_gateway_logs_clean(
         logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: {line}"))
 
     any_hits = any(per_file_hits.values())
+    tcid = str(
+        testcase_id
+        or (run_state or {}).get("testcase_id")
+        or (run_state or {}).get("analysis_log_stem")
+        or ""
+    )
+    if any_hits:
+        _write_gateway_exception_details_log(
+            per_file_hits,
+            run_state=run_state,
+            testcase_id=tcid,
+            step_id=step_id,
+            log_prefix=log_prefix,
+            logger=logger,
+            sanitize_for_logging=sanitize_for_logging,
+        )
+
     if run_state is not None:
         if any_hits:
-            run_state["has_failures"] = True
-            run_state.setdefault("python_failed", []).append(
-                f"step {step_id} verify_gateway_logs_clean: {per_file_hits}"
+            # Soft mode: record warnings + force details to log; do not mark JSON failed.
+            warn_msg = (
+                f"step {step_id} verify_gateway_logs_clean: exceptions found "
+                f"(logged; fail_on_hit={fail_on_hit})"
             )
+            if fail_on_hit:
+                run_state["has_failures"] = True
+                run_state.setdefault("python_failed", []).append(warn_msg)
+            else:
+                run_state.setdefault("python_warnings", []).append(warn_msg)
+                run_state.setdefault("python_passed", []).append(
+                    f"step {step_id} verify_gateway_logs_clean: continued after exceptions "
+                    f"(details in exceptions log)"
+                )
         else:
             run_state.setdefault("python_passed", []).append(
                 f"step {step_id} verify_gateway_logs_clean: no forbidden keywords in logs"
@@ -1870,15 +2026,21 @@ def execute_verify_gateway_logs_clean(
         raise AssertionError(err)
 
     scanned = ", ".join(_short_log_name(p) for p in per_file_hits)
-    ok_msg = (
-        f"{log_prefix} Step {step_id}: PASS - no real exception/error/email failures "
-        f"in scanned logs ({scanned})"
-    )
+    if any_hits and not fail_on_hit:
+        ok_msg = (
+            f"{log_prefix} Step {step_id}: CONTINUE - exceptions found and forced to "
+            f"exceptions log; JSON will keep running ({scanned})"
+        )
+    else:
+        ok_msg = (
+            f"{log_prefix} Step {step_id}: PASS - no real exception/error/email failures "
+            f"in scanned logs ({scanned})"
+        )
     logger.info(sanitize_for_logging(ok_msg))
     print(ok_msg)
 
 
-def _emit_deepseek_summary_block(
+def _emit_ollama_summary_block(
     response: str,
     *,
     log_prefix: str,
@@ -1887,36 +2049,42 @@ def _emit_deepseek_summary_block(
     logger: logging.Logger,
     sanitize_for_logging: SanitizeFn,
     analysis_paths: Optional["StressAnalysisLogPaths"] = None,
+    model: str = "",
 ) -> List[str]:
-    """Write DeepSeek Summery only to deepseek-named logs; main run log gets pointers."""
+    """Write Ollama summary to one model-named log; main run log gets pointers only."""
     written_paths: List[str] = []
+    model_label = (model or (analysis_paths.model if analysis_paths else "") or "").strip()
     if analysis_paths and HAS_STRESS_ANALYSIS_LOGS:
         targets = write_stress_analysis_log(
             analysis_paths,
-            analyzer="deepseek",
+            analyzer="ollama",
             heading=DEEPSEEK_SUMMARY_HEADING,
             body=response or "",
             testcase_id=testcase_id,
             step_id=step_id,
             mode="w",
+            model=model_label,
         )
         written_paths = [str(p) for p in targets]
         print(f"\n{'=' * 88}")
-        print(f"{DEEPSEEK_SUMMARY_HEADING}  ->  dedicated log file(s) (not main run log)")
+        print(
+            f"{DEEPSEEK_SUMMARY_HEADING} (model={model_label or 'ollama'})  "
+            f"->  dedicated log file (not main run log)"
+        )
         for p in written_paths:
-            print(f"  [deepseek] {p}")
+            print(f"  [ollama/{model_label or 'model'}] {p}")
         print("=" * 88)
         logger.info(
             sanitize_for_logging(
-                f"{log_prefix} Step {step_id}: {DEEPSEEK_SUMMARY_HEADING} written to "
-                f"{', '.join(written_paths)}"
+                f"{log_prefix} Step {step_id}: {DEEPSEEK_SUMMARY_HEADING} "
+                f"model={model_label or 'ollama'} written to {', '.join(written_paths)}"
             )
         )
         return written_paths
 
     border = "=" * 88
     print(f"\n{border}")
-    print(DEEPSEEK_SUMMARY_HEADING)
+    print(f"{DEEPSEEK_SUMMARY_HEADING} (model={model_label or 'ollama'})")
     print(border)
     print(response)
     print(border)
@@ -1925,6 +2093,445 @@ def _emit_deepseek_summary_block(
         logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: {DEEPSEEK_SUMMARY_HEADING} | {line}"))
     logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: {DEEPSEEK_SUMMARY_HEADING} END"))
     return written_paths
+
+
+def _emit_deepseek_summary_block(*args, **kwargs):
+    """Backward-compatible alias for :func:`_emit_ollama_summary_block`."""
+    return _emit_ollama_summary_block(*args, **kwargs)
+
+
+def _prefer_match_logic_log_excerpt(log_texts: Dict[str, str], *, max_chars: int = 120000) -> str:
+    """Bias excerpts toward Match Status evidence (SPMA/CAMA/TSMA, 573, 22028)."""
+    needles = (
+        "1011=SPMA",
+        "1011=CAMA",
+        "1011=TSMA",
+        "573=0",
+        "573=1",
+        "22028=",
+        "22027=",
+        "MatchStatus",
+        "SPMA",
+        "JPMS",
+        "JPMB",
+    )
+    chunks: List[str] = []
+    for path, text in (log_texts or {}).items():
+        if not text:
+            continue
+        lines = text.splitlines()
+        hits = [ln for ln in lines if any(n in ln for n in needles)]
+        if not hits:
+            continue
+        # Keep some context around the end (most recent match activity)
+        sample = hits[-80:]
+        chunks.append(
+            f"--- {_short_log_name(path)} (match-relevant lines={len(hits)}) ---\n"
+            + "\n".join(sample)
+        )
+    joined = "\n\n".join(chunks).strip()
+    if joined:
+        return joined[:max_chars]
+    # Fallback to generic filter if no match tags found (still useful for FAIL explanation)
+    return filter_logs_for_llm(log_texts)[:max_chars]
+
+
+def _canonical_stars_ids_from_pack(match_evidence: Optional[Dict[str, Any]]) -> List[str]:
+    """Full stars_trade_id / StarsReferenceID values from the evidence pack (no truncation)."""
+    facts = _canonical_trade_facts_from_pack(match_evidence)
+    return [f["stars_trade_id"] for f in facts if f.get("stars_trade_id")]
+
+
+def _canonical_trade_facts_from_pack(
+    match_evidence: Optional[Dict[str, Any]],
+) -> List[Dict[str, str]]:
+    """
+    Merge fix_keys + match_audit into one authoritative per-trade facts row.
+    These values must be copied verbatim by Ollama (no FIX MsgSeqNum / tag inventing).
+    """
+    if not match_evidence or not isinstance(match_evidence, dict):
+        return []
+
+    by_sid: Dict[str, Dict[str, str]] = {}
+    order: List[str] = []
+
+    def _ensure(sid: str) -> Dict[str, str]:
+        key = sid.strip()
+        if not key:
+            key = f"__anon_{len(order)}"
+        if key not in by_sid:
+            by_sid[key] = {
+                "stars_trade_id": "" if key.startswith("__anon_") else key,
+                "label": "",
+                "FixTradeReportID": "",
+                "ControlDate": "",
+                "ControlNumber": "",
+                "MatchControlDate": "",
+                "MatchControlNumber": "",
+                "ReceivedDateTime": "",
+                "TradeReportDate": "",
+                "Cusip": "",
+                "MatchStatus": "",
+                "dashboard_ControlDate": "",
+                "dashboard_ControlNumber": "",
+            }
+            order.append(key)
+        return by_sid[key]
+
+    for row in match_evidence.get("fix_keys") or []:
+        sid = str(row.get("stars_trade_id") or "").strip()
+        slot = _ensure(sid)
+        if sid:
+            slot["stars_trade_id"] = sid
+        for k in ("FixTradeReportID", "ControlDate", "ControlNumber"):
+            v = row.get(k)
+            if v is not None and str(v).strip():
+                slot[k] = str(v).strip()
+
+    for row in match_evidence.get("match_audit") or []:
+        sid = str(row.get("stars_trade_id") or "").strip()
+        slot = _ensure(sid)
+        if sid:
+            slot["stars_trade_id"] = sid
+        if row.get("label"):
+            slot["label"] = str(row.get("label")).strip()
+        for k in (
+            "FixTradeReportID",
+            "ControlDate",
+            "ControlNumber",
+            "MatchControlDate",
+            "MatchControlNumber",
+            "ReceivedDateTime",
+            "TradeReportDate",
+            "Cusip",
+            "MatchStatus",
+            "dashboard_ControlDate",
+            "dashboard_ControlNumber",
+        ):
+            v = row.get(k)
+            if v is not None and str(v).strip():
+                slot[k] = str(v).strip()
+        # Prefer dashboard Control* when present.
+        if slot.get("dashboard_ControlNumber") and not slot.get("ControlNumber"):
+            slot["ControlNumber"] = slot["dashboard_ControlNumber"]
+        if slot.get("dashboard_ControlDate") and not slot.get("ControlDate"):
+            slot["ControlDate"] = slot["dashboard_ControlDate"]
+
+    return [by_sid[k] for k in order]
+
+
+def _format_canonical_trade_facts_block(match_evidence: Optional[Dict[str, Any]]) -> str:
+    """Human + LLM mandatory copy table for Stars ID / FixTradeReportID / Control* / Match*."""
+    facts = _canonical_trade_facts_from_pack(match_evidence)
+    lines = [
+        "=== MANDATORY TRADE FACTS (from SQL Server DB — copy EXACTLY) ===",
+        "FixTradeReportID looks like SP20261130000021:1 — NEVER use FIX MsgSeqNum (tag 34) like 9320.",
+        "ControlNumber = trade control # from TRACE_DETAILS / MATCH_AUDIT.ControlNumber.",
+        "MatchControlNumber = shared FINRA match id (tag 22028) — NEVER equal to ControlNumber for SPMA pairs.",
+        "MatchStatus in DB is '0' (Matched), not the word SPMA.",
+    ]
+    if not facts:
+        lines.append("(none in pack)")
+        return "\n".join(lines)
+    for i, f in enumerate(facts, start=1):
+        label = f.get("label") or "-"
+        cn = f.get("ControlNumber") or "-"
+        mcn = f.get("MatchControlNumber") or "-"
+        same_warn = (
+            "  !! WARNING: ControlNumber == MatchControlNumber (unexpected for SPMA pair)"
+            if cn != "-" and mcn != "-" and cn == mcn
+            else f"  (OK: ControlNumber {cn} != MatchControlNumber {mcn})"
+        )
+        lines.extend(
+            [
+                f"--- Trade {i} ({label}) ---",
+                f"  Stars ID (FULL)           = {f.get('stars_trade_id') or '-'}",
+                f"  FixTradeReportID (FULL)   = {f.get('FixTradeReportID') or '-'}",
+                f"  ControlDate               = {f.get('ControlDate') or '-'}",
+                f"  ControlNumber             = {cn}",
+                f"  MatchControlDate          = {f.get('MatchControlDate') or f.get('dashboard_ControlDate') or '-'}",
+                f"  MatchControlNumber        = {mcn}",
+                same_warn,
+                f"  ReceivedDateTime          = {f.get('ReceivedDateTime') or '-'}",
+                f"  TradeReportDate           = {f.get('TradeReportDate') or '-'}",
+                f"  Cusip                     = {f.get('Cusip') or '-'}",
+                f"  MatchStatus               = {f.get('MatchStatus') or '-'}",
+            ]
+        )
+    return "\n".join(lines)
+
+
+def _db_accept_by_stars(match_evidence: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, str]]:
+    """Map stars_trade_id -> {trace_status, TradeStatus} from deterministic DB asserts."""
+    out: Dict[str, Dict[str, str]] = {}
+    if not match_evidence or not isinstance(match_evidence, dict):
+        return out
+    for row in match_evidence.get("db") or []:
+        sid = str(row.get("stars_trade_id") or "").strip()
+        if not sid:
+            continue
+        slot = out.setdefault(sid, {})
+        col = str(row.get("column") or "").strip()
+        actual = "" if row.get("actual") is None else str(row.get("actual")).strip()
+        if col in ("trace_status", "TradeStatus") and actual:
+            slot[col] = actual
+        if row.get("result"):
+            slot[f"{col}_result"] = str(row.get("result")).strip()
+    return out
+
+
+def _timings_by_stars_or_label(
+    match_evidence: Optional[Dict[str, Any]],
+) -> Dict[str, Dict[str, str]]:
+    """Index Request/Response timings by stars_trade_id or leg label."""
+    out: Dict[str, Dict[str, str]] = {}
+    if not match_evidence or not isinstance(match_evidence, dict):
+        return out
+    for row in match_evidence.get("timings") or []:
+        keys = [
+            str(row.get("stars_trade_id") or "").strip(),
+            str(row.get("label") or "").strip(),
+            str(row.get("FixTradeReportID") or "").strip(),
+        ]
+        payload = {
+            "RequestTime": "" if row.get("RequestTime") is None else str(row.get("RequestTime")).strip(),
+            "ResponseTime": "" if row.get("ResponseTime") is None else str(row.get("ResponseTime")).strip(),
+            "elapsed_ms": "" if row.get("elapsed_ms") is None else str(row.get("elapsed_ms")).strip(),
+            "FixTradeReportID": "" if row.get("FixTradeReportID") is None else str(row.get("FixTradeReportID")).strip(),
+            "result": "" if row.get("result") is None else str(row.get("result")).strip(),
+        }
+        for k in keys:
+            if k:
+                out[k] = payload
+    return out
+
+
+def _format_db_locked_ollama_prefix(
+    match_evidence: Optional[Dict[str, Any]],
+    *,
+    match_audit_passed: Optional[bool] = None,
+) -> str:
+    """
+    Python-authored Ollama summary with ALL numeric/ID fields from DB/Python only.
+    Prepended to the model response — model must not invent or reprint these values.
+    """
+    facts = _canonical_trade_facts_from_pack(match_evidence)
+    accepts = _db_accept_by_stars(match_evidence)
+    timings = _timings_by_stars_or_label(match_evidence)
+    lines = [
+        "### Ollama Summery",
+        "",
+        "#### ALL VALUES BELOW ARE DB-LOCKED (SQL Server + Python) — do not change",
+        "",
+        "#### 1. Skill under test",
+        "- **Secondary One_to_One JPMS↔JPMB NEW match (SPMA)**",
+        "",
+        "#### 2. DB-locked trades (Stars ID / FixTradeReportID / Control* / Match* / timings)",
+    ]
+    if not facts:
+        lines.append("- (no match_evidence facts)")
+    mcn_set: List[str] = []
+    for i, f in enumerate(facts, start=1):
+        label = f.get("label") or f"Trade{i}"
+        sid = f.get("stars_trade_id") or "-"
+        cn = f.get("ControlNumber") or "-"
+        mcn = f.get("MatchControlNumber") or "-"
+        if mcn and mcn != "-":
+            mcn_set.append(mcn)
+        acc = accepts.get(sid) or {}
+        tim = (
+            timings.get(sid)
+            or timings.get(label)
+            or timings.get(str(f.get("FixTradeReportID") or "").strip())
+            or {}
+        )
+        cn_vs_mcn = (
+            f"`{cn}` != `{mcn}` (OK — must never be equal for SPMA)"
+            if cn != "-" and mcn != "-" and cn != mcn
+            else f"`{cn}` vs `{mcn}` (UNEXPECTED if equal)"
+        )
+        lines.extend(
+            [
+                "",
+                f"**Trade {i} ({label}) — DB locked**",
+                f"- **Stars ID**: `{sid}`",
+                f"- **FixTradeReportID**: `{f.get('FixTradeReportID') or '-'}`",
+                f"- **trace_status** (DB): `{acc.get('trace_status') or '-'}` "
+                f"[{acc.get('trace_status_result') or '-'}]",
+                f"- **TradeStatus** (TRACE_DETAILS): `{acc.get('TradeStatus') or '-'}` "
+                f"[{acc.get('TradeStatus_result') or '-'}]",
+                f"- **TRACE_DETAILS ControlDate**: `{f.get('ControlDate') or '-'}`",
+                f"- **TRACE_DETAILS ControlNumber**: `{cn}`",
+                f"- **FINRA_TRACE_MATCH_AUDIT** (DB columns):",
+                f"  - ControlNumber: `{f.get('dashboard_ControlNumber') or cn}`",
+                f"  - MatchControlDate: "
+                f"`{f.get('MatchControlDate') or f.get('dashboard_ControlDate') or '-'}`",
+                f"  - MatchControlNumber: `{mcn}`",
+                f"  - ControlNumber vs MatchControlNumber: {cn_vs_mcn}",
+                f"  - TradeReportDate: `{f.get('TradeReportDate') or '-'}`",
+                f"  - ReceivedDateTime: `{f.get('ReceivedDateTime') or '-'}`",
+                f"  - Cusip: `{f.get('Cusip') or '-'}`",
+                f"  - MatchStatus: `{f.get('MatchStatus') or '-'}` (0 = Matched)",
+                f"- **Logger timings** (Python extract):",
+                f"  - RequestTime: `{tim.get('RequestTime') or '-'}`",
+                f"  - ResponseTime: `{tim.get('ResponseTime') or '-'}`",
+                f"  - elapsed_ms: `{tim.get('elapsed_ms') or '-'}`",
+            ]
+        )
+
+    shared_mcn = ""
+    if mcn_set and len(set(mcn_set)) == 1:
+        shared_mcn = mcn_set[0]
+    elif mcn_set:
+        shared_mcn = f"MULTIPLE={sorted(set(mcn_set))}"
+
+    audit_flag = match_audit_passed
+    if audit_flag is None and isinstance(match_evidence, dict):
+        # Infer from match_audit rows if present.
+        rows = match_evidence.get("match_audit") or []
+        if rows:
+            audit_flag = all(str(r.get("result") or "").upper() == "PASS" for r in rows)
+
+    lines.extend(
+        [
+            "",
+            "#### 3. DB-locked match rules",
+            f"- **Shared MatchControlNumber (both legs)**: `{shared_mcn or '-'}`",
+            "- **Rule**: ControlNumber is per-trade; MatchControlNumber is shared (FIX 22028) "
+            "and is **never** equal to ControlNumber for SPMA pairs.",
+            f"- **Python verify_finra_match_audit**: "
+            f"`{'PASS' if audit_flag is True else 'FAIL' if audit_flag is False else 'UNKNOWN'}`",
+            "",
+            "#### 4. LLM must NOT invent or rewrite",
+            "- Stars ID, FixTradeReportID, ControlDate, ControlNumber, MatchControlDate, "
+            "MatchControlNumber, ReceivedDateTime, Cusip, MatchStatus, RequestTime, ResponseTime, "
+            "trace_status, TradeStatus — all locked above from DB/Python.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _format_match_evidence_pack(match_evidence: Optional[Dict[str, Any]]) -> str:
+    """Render compact DB+log deterministic evidence for the Match Logic Ollama prompt."""
+    import json as _json
+
+    if not match_evidence or not isinstance(match_evidence, dict):
+        return (
+            "(no deterministic evidence pack collected — rely on log excerpts only; "
+            "DB accept + SPMA asserts should populate this)"
+        )
+    db_rows = match_evidence.get("db") or []
+    log_rows = match_evidence.get("logs") or []
+    fix_keys = match_evidence.get("fix_keys") or []
+    lines = [
+        f"testcase_id={match_evidence.get('testcase_id') or '?'}",
+        f"db_asserts={len(db_rows)} log_samples_or_asserts={len(log_rows)} "
+        f"fix_keys={len(fix_keys)}",
+        "",
+        _format_canonical_trade_facts_block(match_evidence),
+        "",
+        "RULE: Quote Stars ID, FixTradeReportID, ControlNumber, MatchControlNumber ONLY from MANDATORY TRADE FACTS.",
+        "RULE: Never use FIX tag 34 (MsgSeqNum), tag 57, or tag 22028 as FixTradeReportID or Stars ID.",
+        "",
+        "--- DB (accept / lifecycle) ---",
+    ]
+    if not db_rows:
+        lines.append("(none)")
+    else:
+        for row in db_rows[-40:]:
+            lines.append(
+                f"step={row.get('step_id')} id={row.get('stars_trade_id') or '-'} "
+                f"{row.get('column')} expected={row.get('expected')} "
+                f"actual={row.get('actual')} => {row.get('result')}"
+            )
+    lines.append("")
+    lines.append("--- BOTH TRADES (Stars ID + TRACE_DETAILS ControlDate/ControlNumber) ---")
+    if not fix_keys:
+        lines.append("(none)")
+    else:
+        for i, row in enumerate(fix_keys[-20:], start=1):
+            lines.append(
+                f"Trade {i}: StarsID={row.get('stars_trade_id') or '-'} "
+                f"(step={row.get('step_id')}) "
+                f"FixTradeReportID={row.get('FixTradeReportID')} "
+                f"ControlDate={row.get('ControlDate')} "
+                f"ControlNumber={row.get('ControlNumber')}"
+            )
+    audit_rows = match_evidence.get("match_audit") or []
+    lines.append("")
+    lines.append(
+        "--- FINRA_TRACE_MATCH_AUDIT (Python gate; DB columns per leg) ---"
+    )
+    if not audit_rows:
+        lines.append("(none — Python verify_finra_match_audit not run yet)")
+    else:
+        for i, row in enumerate(audit_rows[-20:], start=1):
+            lines.append(
+                f"Trade {i}: StarsID={row.get('stars_trade_id') or '-'} "
+                f"leg={row.get('label')} result={row.get('result')}"
+            )
+            lines.append(
+                f"  TRACE_DETAILS: ControlDate={row.get('ControlDate')} "
+                f"ControlNumber={row.get('ControlNumber')} "
+                f"FixTradeReportID={row.get('FixTradeReportID')}"
+            )
+            lines.append(
+                f"  MATCH_AUDIT: ControlNumber={row.get('dashboard_ControlNumber') or row.get('ControlNumber')} "
+                f"ControlDate/MatchControlDate={row.get('dashboard_ControlDate') or row.get('MatchControlDate')} "
+                f"MatchControlDate={row.get('MatchControlDate')} "
+                f"MatchControlNumber={row.get('MatchControlNumber')} "
+                f"TradeReportDate={row.get('TradeReportDate')} "
+                f"ReceivedDateTime={row.get('ReceivedDateTime')} "
+                f"Cusip={row.get('Cusip')} MatchStatus={row.get('MatchStatus')} "
+                f"cnt={row.get('cnt')}"
+            )
+    timing_rows = match_evidence.get("timings") or []
+    lines.append("")
+    lines.append("--- RequestTime / ResponseTime (logger) ---")
+    if not timing_rows:
+        lines.append("(none — extract_request_response_times not run yet)")
+    else:
+        for row in timing_rows[-20:]:
+            lines.append(
+                f"leg={row.get('label')} result={row.get('result')} "
+                f"FixTradeReportID={row.get('FixTradeReportID')} "
+                f"RequestTime={row.get('RequestTime')} ResponseTime={row.get('ResponseTime')} "
+                f"elapsed_ms={row.get('elapsed_ms')}"
+            )
+    lines.append("")
+    lines.append("--- LOGS (Match Status / SPMA) ---")
+    if not log_rows:
+        lines.append("(none)")
+    else:
+        for row in log_rows[-30:]:
+            bit = (
+                f"step={row.get('step_id')} kind={row.get('kind')} "
+                f"result={row.get('result') or 'sample'}"
+            )
+            if row.get("operator"):
+                bit += f" op={row.get('operator')} expected={row.get('expected')} actual={row.get('actual')}"
+            if row.get("message"):
+                bit += f" msg={row.get('message')}"
+            lines.append(bit)
+            snippet = (row.get("stdout_snippet") or "").strip()
+            if snippet:
+                # Keep pack small — first ~8 lines of sample
+                snip_lines = snippet.splitlines()[:8]
+                for sl in snip_lines:
+                    lines.append(f"  | {sl[:240]}")
+            cmd = (row.get("command") or "").strip()
+            if cmd:
+                lines.append(f"  cmd: {cmd[:200]}")
+    # Also attach raw JSON for precise machine facts (truncated)
+    try:
+        raw = _json.dumps(match_evidence, default=str, ensure_ascii=True)
+        if len(raw) > 12000:
+            raw = raw[:12000] + "...(truncated)"
+        lines.extend(["", "--- pack_json ---", raw])
+    except Exception:
+        pass
+    return "\n".join(lines)
 
 
 def summarize_gateway_log_with_ollama(
@@ -1939,12 +2546,18 @@ def summarize_gateway_log_with_ollama(
     log_prefix: str,
     step_id: str,
     quickfixj_spec: str = "",
+    analysis_mode: str = "quickfixj",
+    match_evidence: Optional[Dict[str, Any]] = None,
 ) -> Tuple[bool, str]:
     """
-    DeepSeek-only analysis (independent from Python Analysis block).
-    Raw log excerpts only — no Python sequence tables mixed in.
+    Ollama analysis of gateway logs.
+
+    ``analysis_mode``:
+      - ``quickfixj`` (default): Logon/Heartbeat/FIX session narrative
+      - ``match_logic``: assess JPMS↔JPMB Match Status using the Match Logic skill rubric
+        over a deterministic DB+log evidence pack (Qwen is auditor, not hard gate)
     """
-    log_excerpt = filter_logs_for_llm(log_texts)
+    mode = (analysis_mode or "quickfixj").strip().lower()
     narrative = [
         _short_log_name(p) for p in log_texts if _categorize_log_path(p) in ("gateway", "service")
     ]
@@ -1958,31 +2571,71 @@ def summarize_gateway_log_with_ollama(
         f"quickfix_engine=[{', '.join(fix_files) or 'none'}]"
     )
     spec_block = quickfixj_spec or load_quickfixj_specs_for_deepseek()
-    system = (
-        "You are a senior QuickFIX/J engineer (developer docs + TRACE gateway). "
-        "Python Analysis already ran in a SEPARATE block — do NOT copy or repeat its tables. "
-        "Read raw logs and produce your own DeepSeek Summery. "
-        "Apply Application callbacks: onCreate, toAdmin, fromAdmin, onLogon, toApp, fromApp, onLogout. "
-        "Initiator: Sending Logon (toAdmin) before Received Logon (fromAdmin). "
-        "Cite file names and log lines. Start with heading exactly: DeepSeek Summery"
-    )
-    user_prompt = (
-        f"Testcase ID: {testcase_id}\n"
-        f"Sources: {log_list}\n\n"
-        f"=== QUICKFIX/J REFERENCE (developer docs + gateway) ===\n"
-        f"{spec_block}\n\n"
-        f"=== PYTHON VERDICT (brief — full detail in separate Python Analysis log) ===\n"
-        f"{python_verdict_brief}\n\n"
-        f"=== RAW LOG EXCERPTS (your primary evidence) ===\n"
-        f"{log_excerpt}\n\n"
-        "Produce **DeepSeek Summery** (independent of Python):\n"
-        "1. **Sources read**\n"
-        "2. **Your FIX timeline** per session (Sending/Received, MsgType, toAdmin/fromAdmin)\n"
-        "3. **Expected next message** per step (per developer docs)\n"
-        "4. **Wire vs narrative** (logs/fix)\n"
-        "5. **Agreement with Python verdict** — same PASS/FAIL or explain difference\n"
-        "6. **VERDICT: PASS** or **VERDICT: FAIL**\n"
-    )
+
+    if mode in ("match_logic", "match", "spma", "trace_match"):
+        # Do NOT feed raw gateway logs for IDs — Qwen invents Stars/Control from MsgSeqNum/22028.
+        evidence_block = _format_match_evidence_pack(match_evidence)
+        facts_block = _format_canonical_trade_facts_block(match_evidence)
+        system = (
+            "You are a FINRA TRACE Match Status auditor. "
+            "EVERY Stars ID, FixTradeReportID, ControlNumber, MatchControlNumber, "
+            "ReceivedDateTime, Cusip, MatchStatus, RequestTime, ResponseTime, "
+            "trace_status, and TradeStatus value is already DB-locked by Python. "
+            "You MUST NOT invent, change, or reprint any of those values. "
+            "ControlNumber is NEVER equal to MatchControlNumber for SPMA pairs. "
+            "Only judge skill economics and MATCHED yes/no. "
+            "Do NOT write QuickFIX Logon tutorials. "
+            "Start with heading exactly: LLM skill check (all values DB-locked by Python)"
+        )
+        user_prompt = (
+            f"Testcase ID: {testcase_id}\n"
+            f"Analysis mode: MATCH_LOGIC\n"
+            f"Sources: {log_list}\n\n"
+            f"{facts_block}\n\n"
+            f"=== MATCH LOGIC SKILL / REFERENCE ===\n"
+            f"{spec_block}\n\n"
+            f"=== DETERMINISTIC EVIDENCE PACK (DB-locked) ===\n"
+            f"{evidence_block}\n\n"
+            f"=== PYTHON CONTEXT ===\n"
+            f"{python_verdict_brief or '(none)'}\n\n"
+            "Write ONLY these sections. Do NOT print any Stars ID, FixTradeReportID, "
+            "ControlNumber, MatchControlNumber, dates, Cusip, timings, or statuses "
+            "(Python already DB-locked them in the summary):\n"
+            "1. **Economics / pairing** — same security/qty/price/tradeDate; MPID swap; opposite sides; eligible? (yes/no + brief)\n"
+            "2. **DB accept OK?** — both legs TEACK + TradeStatus=T per pack? (yes/no only)\n"
+            "3. **MatchControl vs Control** — confirm pack shows shared MatchControlNumber "
+            "different from each ControlNumber (yes/no only; do not restate numbers)\n"
+            "4. **Matched? YES/NO** — one sentence, no invented IDs\n"
+            "5. **Gaps vs skill** (or none)\n"
+            "6. **VERDICT: PASS** or **VERDICT: FAIL**\n"
+        )
+    else:
+        log_excerpt = filter_logs_for_llm(log_texts)
+        system = (
+            "You are a senior QuickFIX/J engineer (developer docs + TRACE gateway). "
+            "Python Analysis already ran in a SEPARATE block — do NOT copy or repeat its tables. "
+            f"Read raw logs and produce your own {DEEPSEEK_SUMMARY_HEADING}. "
+            "Apply Application callbacks: onCreate, toAdmin, fromAdmin, onLogon, toApp, fromApp, onLogout. "
+            "Initiator: Sending Logon (toAdmin) before Received Logon (fromAdmin). "
+            f"Cite file names and log lines. Start with heading exactly: {DEEPSEEK_SUMMARY_HEADING}"
+        )
+        user_prompt = (
+            f"Testcase ID: {testcase_id}\n"
+            f"Sources: {log_list}\n\n"
+            f"=== QUICKFIX/J REFERENCE (developer docs + gateway) ===\n"
+            f"{spec_block}\n\n"
+            f"=== PYTHON VERDICT (brief — full detail in separate Python Analysis log) ===\n"
+            f"{python_verdict_brief}\n\n"
+            f"=== RAW LOG EXCERPTS (your primary evidence) ===\n"
+            f"{log_excerpt}\n\n"
+            f"Produce **{DEEPSEEK_SUMMARY_HEADING}** (independent of Python):\n"
+            "1. **Sources read**\n"
+            "2. **Your FIX timeline** per session (Sending/Received, MsgType, toAdmin/fromAdmin)\n"
+            "3. **Expected next message** per step (per developer docs)\n"
+            "4. **Wire vs narrative** (logs/fix)\n"
+            "5. **Agreement with Python verdict** — same PASS/FAIL or explain difference\n"
+            "6. **VERDICT: PASS** or **VERDICT: FAIL**\n"
+        )
     return call_ollama(
         user_prompt,
         model=model,
@@ -2367,7 +3020,7 @@ def execute_llm_gateway_log_summary(
     ollama_config: Optional[Dict[str, Any]] = None,
     run_state: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """DeepSeek summary -> trace-StressTesting-deepseek_*_DeepSeek.log (Ollama)."""
+    """Ollama summary -> single ``trace-StressTesting-ollama_*_<model>.log`` (+ optional Python log)."""
     if not HAS_OLLAMA:
         err = f"{log_prefix} Step {step_id}: llm_gateway_log_summary requires llm_commission_validation"
         logger.error(sanitize_for_logging(err))
@@ -2379,7 +3032,37 @@ def execute_llm_gateway_log_summary(
     base_url = action.get("ollama_base_url", _ollama.get("base_url", OLLAMA_BASE_URL))
     timeout_sec = int(action.get("timeout", _ollama.get("timeout", 300)))
     fail_on_error = bool(action.get("fail_on_error", False))
-    deepseek_only = bool(action.get("deepseek_only", False))
+
+    gateway_spec = action.get("quickfixj_spec_path") or action.get("spec_path")
+    if not gateway_spec and _ollama.get("quickfixj_spec_path"):
+        gateway_spec = _ollama.get("quickfixj_spec_path")
+    developer_spec = action.get("quickfixj_developer_spec_path") or _ollama.get(
+        "quickfixj_developer_spec_path"
+    )
+    analysis_mode = str(
+        action.get("analysis_mode")
+        or _ollama.get("analysis_mode")
+        or "quickfixj"
+    ).strip().lower()
+    # Auto-select match_logic when the JSON already points at the match-logic skill.
+    if analysis_mode in ("", "quickfixj", "auto"):
+        joined_specs = " ".join(
+            str(p or "") for p in (gateway_spec, developer_spec)
+        ).replace("\\", "/").lower()
+        if "match-logic" in joined_specs or "match_logic" in joined_specs:
+            analysis_mode = "match_logic"
+
+    is_match_logic = analysis_mode in ("match_logic", "match", "spma", "trace_match")
+    # Prefer ollama_only; deepseek_only kept as legacy alias.
+    # Match Logic skill audit skips QuickFIX Python protocol analysis by default.
+    if "ollama_only" in action or "deepseek_only" in action:
+        deepseek_only = bool(
+            action.get("ollama_only", action.get("deepseek_only", False))
+        )
+    elif is_match_logic:
+        deepseek_only = True
+    else:
+        deepseek_only = bool(_ollama.get("ollama_only", _ollama.get("deepseek_only", False)))
 
     tail_lines = int(action.get("tail_lines", 100000))
     timeout_read = int(action.get("read_timeout", 120))
@@ -2399,9 +3082,15 @@ def execute_llm_gateway_log_summary(
         )
 
     analysis_paths = resolve_analysis_log_paths(
-        testcase_id, action, run_state, ollama_config=_ollama
+        testcase_id,
+        action,
+        run_state,
+        ollama_config=_ollama,
+        model=str(model),
     )
-    _announce_analysis_log_targets(analysis_paths, log_prefix=log_prefix, step_id=step_id, analyzer="deepseek")
+    _announce_analysis_log_targets(
+        analysis_paths, log_prefix=log_prefix, step_id=step_id, analyzer="ollama"
+    )
 
     log_texts = (run_state or {}).get("gateway_log_texts") or {}
     if not log_texts:
@@ -2424,7 +3113,7 @@ def execute_llm_gateway_log_summary(
         )
 
     python_verdict_brief = (run_state or {}).get("python_verdict_brief") or ""
-    if not python_verdict_brief:
+    if not python_verdict_brief and not is_match_logic:
         verify_snap = (run_state or {}).get("last_gateway_log_verify") or {}
         clean_snap = (run_state or {}).get("last_log_clean_verify")
         log_clean_summary = (
@@ -2442,21 +3131,47 @@ def execute_llm_gateway_log_summary(
             protocol_passed=(run_state or {}).get("python_protocol_passed", True),
             protocol_violation_count=len((run_state or {}).get("python_protocol_violations") or []),
         )
+    elif is_match_logic and not python_verdict_brief:
+        # Compact hard-gate summary from evidence pack (not QuickFIX protocol noise).
+        pack = (run_state or {}).get("match_evidence") or {}
+        db_n = len(pack.get("db") or [])
+        log_n = len(pack.get("logs") or [])
+        db_fail = sum(1 for r in (pack.get("db") or []) if r.get("result") == "FAIL")
+        log_fail = sum(1 for r in (pack.get("logs") or []) if r.get("result") == "FAIL")
+        audit = pack.get("match_audit") or (run_state or {}).get("match_audit_legs") or []
+        python_verdict_brief = (
+            f"match_evidence: db_rows={db_n} (fail={db_fail}) "
+            f"log_rows={log_n} (fail={log_fail}) "
+            f"match_audit_passed={(run_state or {}).get('match_audit_passed')} "
+            f"match_audit_legs={audit} "
+            f"json_has_failures={bool((run_state or {}).get('has_failures'))}"
+        )
 
-    gateway_spec = action.get("quickfixj_spec_path") or action.get("spec_path")
-    if not gateway_spec and _ollama.get("quickfixj_spec_path"):
-        gateway_spec = _ollama.get("quickfixj_spec_path")
-    developer_spec = action.get("quickfixj_developer_spec_path") or _ollama.get(
-        "quickfixj_developer_spec_path"
-    )
-    qfj_spec = load_quickfixj_specs_for_deepseek(
-        Path(gateway_spec) if gateway_spec else None,
-        Path(developer_spec) if developer_spec else None,
-    )
+    if is_match_logic:
+        skill_txt = load_quickfixj_spec(Path(gateway_spec) if gateway_spec else None)
+        ref_txt = (
+            load_quickfixj_developer_spec(Path(developer_spec))
+            if developer_spec
+            else ""
+        )
+        qfj_spec = (
+            f"=== MATCH LOGIC SKILL (SKILL.md) ===\n{skill_txt}\n\n"
+            f"=== MATCH LOGIC REFERENCE (reference.md) ===\n{ref_txt or '(none)'}"
+        )
+    else:
+        qfj_spec = load_quickfixj_specs_for_deepseek(
+            Path(gateway_spec) if gateway_spec else None,
+            Path(developer_spec) if developer_spec else None,
+        )
 
+    ollama_target = (
+        analysis_paths.suite_ollama.name
+        if analysis_paths
+        else "trace-StressTesting-ollama_<testcase>_<model>.log"
+    )
     logger.info(
         sanitize_for_logging(
-            f"{log_prefix} Step {step_id}: Ollama DeepSeek model={model} "
+            f"{log_prefix} Step {step_id}: Ollama model={model} analysis_mode={analysis_mode} "
             f"(separate from {PYTHON_ANALYSIS_HEADING})"
         )
     )
@@ -2466,13 +3181,49 @@ def execute_llm_gateway_log_summary(
                 f"{log_prefix} Step {step_id}: Log layout: main={analysis_paths.suite_main.name}, "
                 f"console={analysis_paths.suite_console.name}, "
                 f"python={analysis_paths.suite_python.name}, "
-                f"deepseek={analysis_paths.suite_deepseek.name}"
+                f"ollama={analysis_paths.suite_ollama.name}"
             )
         )
     print(
         f"\n{log_prefix} Step {step_id}: Starting {DEEPSEEK_SUMMARY_HEADING} "
-        f"(Ollama {model}) -> trace-StressTesting-deepseek_<testcase>_DeepSeek.log"
+        f"(Ollama model={model}, mode={analysis_mode}) -> {ollama_target}"
     )
+
+    if is_match_logic:
+        audit_ok = (run_state or {}).get("match_audit_passed")
+        checklist = (
+            f"\n{'=' * 88}\n"
+            f"MATCH LOGIC SKILL — what Qwen will verify (logged for operators)\n"
+            f"{'=' * 88}\n"
+            f"1. Skill: Secondary JPMS↔JPMB One_to_One NEW → SPMA — summarize BOTH Stars IDs "
+            f"with ControlDate/ControlNumber each\n"
+            f"2. Economics mirrors (skill): security/qty/price/tradeDate; MPID swap; opposite sides; eligible\n"
+            f"3. DB accept: each Stars ID TEACK + TRACE_DETAILS TradeStatus=T\n"
+            f"4. Wire Match Status: SPMA + 573=0 + ControlNumber/ControlDate + shared 22028\n"
+            f"5. FINRA_TRACE_MATCH_AUDIT per leg: ControlNumber, ControlDate/MatchControlDate, "
+            f"MatchControlNumber, ReceivedDateTime, Cusip, MatchStatus "
+            f"(must match TRACE_DETAILS) match_audit_passed={audit_ok}\n"
+            f"6. Conclude MATCHED yes/no with citations; VERDICT PASS only if both Stars IDs matched\n"
+            f"Evidence pack: StarsID / FixTradeReportID / ControlDate / ControlNumber / "
+            f"ReceivedDateTime / MATCH_AUDIT\n"
+            f"Spec: {gateway_spec or '(skill path)'} + {developer_spec or '(reference path)'}\n"
+            f"{'=' * 88}"
+        )
+        print(checklist)
+        logger.info(sanitize_for_logging(f"{log_prefix} Step {step_id}: {checklist}"))
+        if bool(action.get("require_match_audit_passed", False)) and audit_ok is False:
+            err = (
+                f"{log_prefix} Step {step_id}: Skipping Ollama skill audit — "
+                f"Python FINRA_TRACE_MATCH_AUDIT verification did not PASS "
+                f"(JSON already FAILED; Qwen not run)"
+            )
+            logger.error(sanitize_for_logging(err))
+            print(f"❌ {err}")
+            if run_state is not None:
+                run_state["has_failures"] = True
+            if fail_on_error:
+                raise RuntimeError(err)
+            return
 
     ok, response = summarize_gateway_log_with_ollama(
         log_texts,
@@ -2485,19 +3236,30 @@ def execute_llm_gateway_log_summary(
         log_prefix=log_prefix,
         step_id=step_id,
         quickfixj_spec=qfj_spec,
+        analysis_mode=analysis_mode,
+        match_evidence=(run_state or {}).get("match_evidence"),
     )
+
+    # Match Logic: Python locks ALL DB/ID/timing values into the ollama log.
+    db_locked_prefix = ""
+    if is_match_logic:
+        db_locked_prefix = _format_db_locked_ollama_prefix(
+            (run_state or {}).get("match_evidence"),
+            match_audit_passed=(run_state or {}).get("match_audit_passed"),
+        )
 
     if not ok:
         err = f"{log_prefix} Step {step_id}: {DEEPSEEK_SUMMARY_HEADING} Ollama call failed: {response}"
         logger.error(sanitize_for_logging(err))
         print(f"❌ {err}")
         failure_body = (
+            f"{db_locked_prefix}\n\n"
             f"{DEEPSEEK_SUMMARY_HEADING}\n"
             f"STATUS: Ollama call failed (dedicated log still written for review)\n"
             f"model={model} base_url={base_url}\n\n"
             f"Error:\n{response}\n"
-        )
-        _emit_deepseek_summary_block(
+        ).strip()
+        _emit_ollama_summary_block(
             failure_body,
             log_prefix=log_prefix,
             step_id=step_id,
@@ -2505,6 +3267,7 @@ def execute_llm_gateway_log_summary(
             logger=logger,
             sanitize_for_logging=sanitize_for_logging,
             analysis_paths=analysis_paths,
+            model=str(model),
         )
         if run_state is not None:
             run_state["has_failures"] = True
@@ -2515,14 +3278,23 @@ def execute_llm_gateway_log_summary(
             raise RuntimeError(err)
         return
 
-    _emit_deepseek_summary_block(
-        response,
+    final_body = response or ""
+    if db_locked_prefix:
+        final_body = (
+            f"{db_locked_prefix}\n"
+            f"#### LLM skill check (model={model})\n\n"
+            f"{final_body}"
+        )
+
+    _emit_ollama_summary_block(
+        final_body,
         log_prefix=log_prefix,
         step_id=step_id,
         testcase_id=testcase_id,
         logger=logger,
         sanitize_for_logging=sanitize_for_logging,
         analysis_paths=analysis_paths,
+        model=str(model),
     )
 
     if run_state is not None:

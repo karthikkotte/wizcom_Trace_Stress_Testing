@@ -13,6 +13,15 @@ $StopFile = Join-Path $Root "logs\master\STOP_REQUESTED"
 $LogDir = Join-Path $Root "logs\master"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
+function Get-MasterPythonPids {
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.CommandLine -and
+            ($_.CommandLine -match 'process_json_testcases_master\.py')
+        } |
+        Select-Object -ExpandProperty ProcessId
+}
+
 if (Test-Path $PidFile) {
     $pidText = (Get-Content $PidFile | Select-Object -First 1).Trim()
     if ($pidText -match '^\d+$') {
@@ -38,7 +47,19 @@ if (Test-Path $PidFile) {
         Write-Host "Invalid PID file."
     }
 } else {
-    Write-Host "Master python is not running."
+    Write-Host "Master pid file missing."
+}
+
+# Always sweep orphans (stale pid file can leave a second master racing the same JSON).
+$orphans = @(Get-MasterPythonPids)
+if ($orphans.Count -gt 0) {
+    foreach ($op in $orphans) {
+        Write-Host "Force-stopping orphan/extra master PID=$op"
+        taskkill /PID $op /T /F 2>$null | Out-Null
+    }
+    Start-Sleep -Seconds 1
+} else {
+    Write-Host "No process_json_testcases_master.py processes remain."
 }
 
 Remove-Item $PidFile, $StopFile -Force -ErrorAction SilentlyContinue

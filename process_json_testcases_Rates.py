@@ -1909,6 +1909,7 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             sanitize_for_logging=sanitize_for_logging,
             run_linux_command=run_linux_command,
             run_state=run_state,
+            testcase_id=testcase_id,
         )
         return None
 
@@ -2129,8 +2130,9 @@ def process_json_file(json_file_path: Path) -> Optional[Dict[str, Any]]:
             raw_db_creds = testcase.get('database_credentials', {})
             linux_credentials = testcase.get('linux_credentials') or {}
             ollama_config = dict(testcase.get('ollama') or {})
-            ollama_config.setdefault('analysis_log_dir', str(case_log_dir))
-            ollama_config.setdefault('security_type', _SECURITY_TYPE_TS)
+            # Always use the per-testcase folder (ignore JSON analysis_log_dir=logs/TS).
+            ollama_config['analysis_log_dir'] = str(case_log_dir)
+            ollama_config['security_type'] = _SECURITY_TYPE_TS
             steps = _sort_steps_for_execution(testcase.get('steps', []))
 
             begin_toe_excel_run(

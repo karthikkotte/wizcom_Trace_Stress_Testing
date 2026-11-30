@@ -68,6 +68,8 @@ from trace_stress_logging import (
     set_trace_run_id,
     suite_complete_details_log_name,
     suite_console_log_name,
+    per_json_case_log_dir,
+    json_file_log_stem,
     STRESS_INPUT_DIR,
     STRESS_LOG_DIR_CA,
 )
@@ -2076,6 +2078,7 @@ def execute_action(action: Dict[str, Any], cursor: pyodbc.Cursor, testcase_id: s
             sanitize_for_logging=sanitize_for_logging,
             run_linux_command=run_linux_command,
             run_state=run_state,
+            testcase_id=testcase_id,
         )
         return None
 
@@ -2338,13 +2341,17 @@ def process_json_file(json_file_path: Path) -> Optional[Dict[str, Any]]:
         try:
             # Dictionary to store query results for assertions
             query_results = {}
+            case_log_dir = per_json_case_log_dir("CA", json_file_path)
+            json_stem = json_file_log_stem(json_file_path)
             run_state: Dict[str, Any] = {
                 'has_failures': False,
                 'python_passed': [],
                 'python_failed': [],
                 'llm_runs': [],
-                'analysis_log_dir': str(STRESS_LOG_DIR_CA),
-                'analysis_log_stem': safe_stars_id_for_log_filename(testcase_id),
+                'case_log_dir': str(case_log_dir),
+                'analysis_log_dir': str(case_log_dir),
+                'analysis_log_stem': json_stem,
+                'security_type': 'CA',
                 'excel_k_planned_rows': collect_excel_k_rows_from_steps(steps),
             }
             begin_toe_excel_run(
@@ -2394,7 +2401,9 @@ def process_json_file(json_file_path: Path) -> Optional[Dict[str, Any]]:
                     step_copy['title'] = step_copy['description']
                 
                 ollama_config = dict(testcase.get('ollama') or {})
-                ollama_config.setdefault('analysis_log_dir', str(STRESS_LOG_DIR_CA))
+                # Always use the per-testcase folder (ignore JSON analysis_log_dir=logs/CA).
+                ollama_config['analysis_log_dir'] = str(case_log_dir)
+                ollama_config['security_type'] = 'CA'
                 execute_step(
                     step_copy, cursor, testcase_id,
                     midnight_yesterday, current_timestamp, query_results, json_filename,

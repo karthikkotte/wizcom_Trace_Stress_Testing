@@ -1,0 +1,19 @@
+---
+description: Excel TRACE testcases live under app_Input/testcases, not the old repo-root testcases folder
+alwaysApply: true
+---
+
+# Excel testcases location
+
+Treat this folder as the source of truth for TRACE Excel testcases (do not look under a repo-root `testcases/` folder):
+
+`app_Input/testcases/`
+
+Current workbooks:
+
+- `app_Input/testcases/Gem_Regression - Native Trace.xlsx` — GEM source of truth (sheet `Gem_Regression`, including **Python Verification**)
+- `app_Input/testcases/Trace_TOE_Change.xlsx` — TOE / Tag 60 cases
+
+When aligning GEM JSON asserts, prefer the **Python Verification** column. Do not change the Excel unless the user asks.
+
+Do not change the Excel files unless the user asks.

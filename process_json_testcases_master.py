@@ -17,7 +17,8 @@ Linux host; starts any that are down. ``stop_master`` stops those apps too.
 Skip start with ``TRACE_MASTER_SKIP_APP_CHECK=1``; skip stop with
 ``TRACE_MASTER_SKIP_APP_STOP=1``.
 Logs every line to the console and to ``logs/master/master.log`` (milliseconds).
-Runner stdout is also copied into ``logs/master/runs/``.
+Per-JSON runner stdout is written into the **testcase folder**
+``logs/{CA|SP|TS}/{json_stem}/master_runner_*.log`` (not ``logs/master/runs``).
 Only one JSON is exposed in ``input/`` while a runner is executing so mixed
 suites cannot be consumed by the wrong script.
 GrokBot (Trace Testing Bot) gets a handshake when a drop starts processing,
@@ -44,7 +45,7 @@ INPUT_DIR = ROOT / "input"
 INBOX_DIR = INPUT_DIR / "master_inbox"
 PROCESSED_DIR = INPUT_DIR / "processed"
 MASTER_LOG_DIR = ROOT / "logs" / "master"
-MASTER_RUNS_DIR = MASTER_LOG_DIR / "runs"
+MASTER_RUNS_DIR = MASTER_LOG_DIR / "runs"  # legacy; new runs go to per-testcase folders
 PID_FILE = MASTER_LOG_DIR / "master.pid"
 STOP_FILE = MASTER_LOG_DIR / "STOP_REQUESTED"
 MASTER_LOG_MAX_BYTES = int(os.environ.get("TRACE_MASTER_LOG_MAX_BYTES", str(20 * 1024 * 1024)))
@@ -53,6 +54,11 @@ RUNNERS = {
     "gem": ROOT / "process_json_testcases_Gem.py",
     "nemo": ROOT / "process_json_testcases_Nemo.py",
     "rates": ROOT / "process_json_testcases_Rates.py",
+}
+RUNNER_SECURITY_TYPE = {
+    "gem": "CA",
+    "nemo": "SP",
+    "rates": "TS",
 }
 
 POLL_SEC = float(os.environ.get("TRACE_MASTER_POLL_SEC", "4"))
@@ -70,7 +76,11 @@ from notify_trace_testing_bot import (  # noqa: E402
     send_handshake,
 )
 from toe_excel_result import is_toe_sp_ca_ts_json  # noqa: E402
-from trace_stress_logging import format_json_run_plan_lines, summarize_json_testcase  # noqa: E402
+from trace_stress_logging import (  # noqa: E402
+    format_json_run_plan_lines,
+    per_json_case_log_dir,
+    summarize_json_testcase,
+)
 
 
 def rotate_master_log_if_needed() -> None:
@@ -340,10 +350,14 @@ def run_runner(key: str, json_path: Path) -> Tuple[int, Optional[dict]]:
             "runner": key,
         }
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_log = MASTER_RUNS_DIR / f"{stamp}_{key}_{_safe_log_stem(json_path.stem)}.log"
-    MASTER_RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    sec = RUNNER_SECURITY_TYPE.get(key, "SP")
+    case_dir = per_json_case_log_dir(sec, json_path)
+    case_dir.mkdir(parents=True, exist_ok=True)
+    # All case artifacts (CompleteDetails / Python / Ollama / this runner capture) live here.
+    run_log = case_dir / f"master_runner_{stamp}_{key}.log"
     log(f"running {script.name} for {json_path.name}")
-    log(f"per-JSON log file: {run_log}")
+    log(f"per-JSON case folder: {case_dir}")
+    log(f"per-JSON runner capture: {run_log}")
     started = time.time()
     code = 1
     parsed: Optional[dict] = None

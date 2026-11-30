@@ -8,16 +8,21 @@ $StopFile = Join-Path $Root "logs\master\STOP_REQUESTED"
 $LogDir = Join-Path $Root "logs\master"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
+$liveMasters = @(
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.CommandLine -and
+            ($_.CommandLine -match 'process_json_testcases_master\.py')
+        } |
+        Select-Object -ExpandProperty ProcessId
+)
+if ($liveMasters.Count -gt 0) {
+    Write-Host "Master already running PID(s)=$($liveMasters -join ', ')"
+    Write-Host "Use .\stop_master.ps1 first."
+    exit 1
+}
+
 if (Test-Path $PidFile) {
-    $old = (Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1).Trim()
-    if ($old -match '^\d+$') {
-        $alive = Get-Process -Id ([int]$old) -ErrorAction SilentlyContinue
-        if ($alive) {
-            Write-Host "Master is already running PID=$old"
-            Write-Host "Use .\stop_master.ps1 first."
-            exit 1
-        }
-    }
     Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
 }
 Remove-Item $StopFile -Force -ErrorAction SilentlyContinue
@@ -53,7 +58,7 @@ while ((Get-Date) -lt $deadline) {
             Write-Host "Master started PID=$newPid (launcher PID=$($proc.Id))"
             Write-Host "Drop JSON into input\   Stop with .\stop_master.ps1"
             Write-Host "Log: logs\master\master.log"
-            Write-Host "Per-JSON runner logs: logs\master\runs\"
+            Write-Host "Per-JSON case logs: logs\{CA|SP|TS}\{json_stem}\ (CompleteDetails / Python / Ollama / master_runner)"
             exit 0
         }
         if (-not (Get-Process -Id ([int]$newPid) -ErrorAction SilentlyContinue)) {

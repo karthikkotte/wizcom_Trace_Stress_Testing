@@ -1,0 +1,28 @@
+---
+description: GEM NS is_ecn — Not sent uses N, otherwise Y
+alwaysApply: true
+---
+
+# GEM NS `is_ecn` convention
+
+When building or editing GEM **NS** regression JSONs under `json/.../GEM/NS/`:
+
+- When the user says **Not sent**, set **`is_ecn='N'`** on that trade’s `UPDATE trace_trades_athena ...` trigger (NEW often stays TradeStatus **`N`**, not ACK `T`).
+- For **all other** trades / paths (sent / ACK / Cancel ACK / Mod ACK / etc.), set **`is_ecn='Y'`**.
+
+Examples:
+
+- NEW **Not sent** → `is_ecn='N'` (initial TradeStatus `N`)
+- CORR or CANC that should process with Y → `is_ecn='Y'`
+- Do **not** assert Pending (`P`) unless the user asks.
+
+Related:
+
+- After Cancel in NS_002-style flows, **NEW and CANC** can both become TradeStatus **`D`**
+- Mid-flow **Not sent** (CORR/Mod/Cancel after NEW ACK, `is_ecn='N'`): assert **`trace_trades_athena.trace_status='IGR4'`** — **do not** check `TRACE_DETAILS` for that leg
+- **NS_003**: NEW ACK (`Y`); CORR-1 Economic **Not sent** (`N`) → `IGR4`; CORR-2 Economic (`Y`) → Mod ACK (`W`)
+- **NS_004**: NEW ACK (`Y`); CORR-1 Economic **Not sent** (`N`) → `IGR4`; CORR-2 Non-Economic (`Y`) → Mod ACK (`W`)
+- **NS_005**: NEW ACK (`Y`); Mod-1 Economic **Not sent** (`N`) → `IGR4`; CANC (`Y`) → Cancel ACK (`C`)
+- **NS_006**: NEW ACK; Cancel-1 **Not sent** (`N`) → `IGR4`; CORR-2 Economic (`Y`) → Mod ACK (`W`)
+- **NS_007**: NEW ACK; Cancel-1 **Not sent** (`N`) → `IGR4`; CORR-2 Non-Economic (`Y`) → Mod ACK (`W`)
+- **NS_008**: NEW ACK; Cancel-1 **Not sent** (`N`) → `IGR4`; Cancel-2 (`Y`) → Cancel ACK (`C`)

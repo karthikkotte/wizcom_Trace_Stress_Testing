@@ -1,0 +1,23 @@
+---
+description: One business logic per Business_Fields folder (Match_Logic, TOE, Commission, …)
+alwaysApply: true
+---
+
+# Business_Fields — one logic per folder
+
+Under `json/WithOUT_Start_Stop_Scripts/Business_Fields/`, **each top-level folder is a single business logic**. Do not mix logics across folders or inside a folder’s JSONs.
+
+| Folder | Logic only |
+|--------|------------|
+| `Match_Logic/` | Dealer-to-dealer Match Status (SPMA/CAMA/TSMA, 573/22028, JPMS↔JPMB) |
+| `TOE_Change/` | Tag 60 / time-of-execution |
+| `tm_Execution/` | tm_execution / related Tag 60 style cases |
+| `Comission/` / `Comission_Norem/` | Commission / no-remuneration |
+| Other named folders | Only what the folder name implies |
+
+## Rules when authoring or editing
+
+- **Match_Logic JSONs** use only the match-logic skill / asserts (`analysis_mode=match_logic`, `.cursor/skills/match-logic/SKILL.md` + `reference.md`). No Tag60, commission, TOE, or generic QuickFIX-only LLM specs.
+- **TOE / tm_Execution** stay in their folders; do not put Tag60 cases under `Match_Logic/`.
+- **New logics** get a **new sibling folder** (and preferably a matching `.cursor/skills/<logic>/`), not files dropped into `Match_Logic/` or another unrelated suite.
+- Prefer the Pair / suite JSON that proves that folder’s logic (e.g. Match → `SP_001_Match_New_Pair.json`).
