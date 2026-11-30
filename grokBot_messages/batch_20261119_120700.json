@@ -1,0 +1,20 @@
+{
+  "id": "2d3d067060bc46c99b5ad1e6ef15370f",
+  "event": "handshake_testcases_completed",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-11-19T12:07:00",
+  "from": "Cursor TRACE master",
+  "needs_reply": false,
+  "message": "HANDSHAKE -- From Cursor -- Trace Stress Testing\nTestcases are completed.\nExcel column L: no Python Verification rows for this drop.\nJSON files: 1  passed=0  failed=1\nDo not re-run tests.",
+  "files": [
+    "CA_T60_001.json"
+  ],
+  "excel_updated": false,
+  "toe_excel_updated": false,
+  "excel_pass": 0,
+  "excel_fail": 0,
+  "json_passed_count": 0,
+  "json_failed_count": 1,
+  "json_total": 1
+}

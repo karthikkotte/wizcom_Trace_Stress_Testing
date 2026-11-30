@@ -1,0 +1,15 @@
+{
+  "id": "d7ce914e2cf44b968c0b251c6c3f256f",
+  "event": "handshake_activate",
+  "handshake": true,
+  "bot": "Trace Testing Bot",
+  "when": "2026-11-27T13:28:10",
+  "from": "Cursor TRACE master",
+  "needs_reply": true,
+  "message": "HANDSHAKE ACTIVATE -- Hi -- From Cursor -- Trace Stress Testing\nProcessing trades from input now (1 JSON file(s)).\nQueued: SP_001_Match_New_New_JPMS.json\nFirst file: SP_001_Match_New_New_JPMS.json\nStay active until all-inputs and testcases-completed handshakes.\nDo not re-run tests.",
+  "files": [
+    "SP_001_Match_New_New_JPMS.json"
+  ],
+  "first_file": "SP_001_Match_New_New_JPMS.json",
+  "queue_len": 1
+}
